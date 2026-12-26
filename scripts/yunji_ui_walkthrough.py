@@ -140,16 +140,27 @@ def main():
     check("04.open-session", "神经内科数据分析" in (s.get("header") or ""), s.get("header"))
     shot("04-session-open")
 
-    # 5. Flyout: recent questions
-    click("[aria-label='最近提问']")
-    time.sleep(0.6)
-    d = js("""(() => ({
-      title:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='最近提问'),
-      tab:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次'),
-      dashes:[...document.querySelectorAll('div')].filter(x=>{const s=getComputedStyle(x);
-        return s.width==='10px'&&parseFloat(s.height)<=2.5;}).length,
-    }))()""")
-    check("05.flyout-recent", d.get("title") and d.get("tab") and (d.get("dashes") or 0) >= 3, d)
+    # 5. History rail: always visible, right-aligned human dialogue with dashes
+    d = js("""(() => {
+      const r=document.querySelector('[data-yunji-history-rail]');
+      const b=r?.getBoundingClientRect();
+      return {
+        rail:!!r && r.offsetParent!==null,
+        top:b?Math.round(b.top):null, right:b?Math.round(innerWidth-b.right):null,
+        height:b?Math.round(b.height):null,
+        title:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='最近提问'),
+        tab:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次'),
+        dashes:[...document.querySelectorAll('div')].filter(x=>{const s=getComputedStyle(x);
+          return s.width==='10px'&&parseFloat(s.height)<=2.5;}).length,
+        align:(()=>{const row=document.querySelector('[data-yunji-rail-row]');
+          const p=row?.querySelector('p,span,div'); return p?getComputedStyle(p).textAlign:null;})(),
+      };
+    })()""")
+    check("05.flyout-recent", d.get("rail") and (d.get("top") or 999) <= 140
+          and (d.get("top") or 999) < 200
+          and (d.get("right") or 999) <= 24 and (d.get("height") or 0) >= 200
+          and d.get("title") and d.get("tab") and (d.get("dashes") or 0) >= 3
+          and d.get("align") == "right", d)
     shot("05-flyout-recent")
 
     # 6. Flyout: current-session rounds
@@ -209,17 +220,19 @@ def main():
     time.sleep(1.2)
     ab(["reload"])
     time.sleep(3)
-    click("[aria-label='Recent questions']")
-    time.sleep(0.6)
     d = js("""(() => ({
       lang:localStorage.getItem('i18nextLng'),
       title:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='Recent questions'),
       tab:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='Current session rounds'),
+      rail:!!document.querySelector('[data-yunji-history-rail]'),
       zhLeak:document.body.innerText.includes('折叠数据源'),
     }))()""")
-    check("11.en-locale", d.get("title") and d.get("tab") and not d.get("zhLeak"), d)
+    check("11.en-locale", d.get("title") and d.get("tab") and d.get("rail") and not d.get("zhLeak"), d)
     shot("11-en-flyout")
     ab(["press", "Escape"])
+    d = js("""(() => {const r=document.querySelector('[data-yunji-history-rail]');
+      return {visible:!!r && r.offsetParent!==null};})()""")
+    check("11.rail-not-dismissed", d.get("visible"), d)
     click_text("中文", "button")
     time.sleep(1)
     ab(["reload"])

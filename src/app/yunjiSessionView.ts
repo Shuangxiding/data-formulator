@@ -21,7 +21,7 @@ export interface YunjiSessionViewState {
     focusedTurnKey: string | null;
     /** "Show all rounds" overrides focus mode for the current view. */
     focusExpanded: boolean;
-    /** History flyout open state (shared so the round bar can open it). */
+    /** Reserved: history was a click-to-open flyout; the rail is now permanent. */
     historyOpen: boolean;
     /** Current session's rounds, newest last, for the flyout's round mode. */
     rounds: YunjiRoundInfo[];

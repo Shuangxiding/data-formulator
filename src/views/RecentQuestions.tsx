@@ -1,23 +1,26 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-// Yunji "recent questions" popover — a lightweight, right-aligned history
-// panel modelled on the WorkBuddy history flyout. Questions are recorded in
-// localStorage so the list survives session switches and page reloads without
-// touching redux-persist state. Clicking an entry asks the sidebar to open the
-// owning workspace; the thread view scrolls to the matching turn when possible.
+// Yunji right-hand history rail — an always-visible, right-aligned column of
+// the user's own questions, modelled on the WorkBuddy history rail (a short
+// horizontal dash per utterance, current one bold). No trigger button, no
+// click-away, no Esc dismiss: the history is simply always on screen.
+// Questions are recorded in localStorage so the list survives session switches
+// and page reloads without touching redux-persist state. Clicking an entry asks
+// the sidebar to open the owning workspace; the thread view focuses the
+// matching round when possible.
 //
 // Backfill: saved workspaces carry the user's original prompts inside their
 // persisted state (derive triggers, clarify turns, report prompts, data-loading
 // chat). On mount we read those read-only through /api/sessions/load and merge
-// them into the list, so sessions created before this flyout existed still
+// them into the list, so sessions created before this rail existed still
 // show up. This never calls loadWorkspace() — that helper hydrates table
 // previews and bumps the workspace-load generation, which would disturb the
 // currently open session.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Box, ClickAwayListener, IconButton, Tooltip, Typography, useTheme } from '@mui/material';
-import HistoryIcon from '@mui/icons-material/History';
+import { Box, Tooltip, Typography, useTheme } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import type { DataFormulatorState } from '../app/dfSlice';
@@ -27,7 +30,7 @@ import { apiRequest } from '../app/apiClient';
 import { getUrls } from '../app/utils';
 import { loadWorkspace, onWorkspaceListChanged, WorkspaceLoadSupersededError } from '../app/workspaceService';
 import { dfActions } from '../app/dfSlice';
-import { getYunjiSessionView, setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
+import { setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 
 const STORAGE_KEY = 'yunji.recentQuestions';
 const REMOVED_KEY = 'yunji.removedRecentQuestions';
@@ -275,24 +278,29 @@ export const RecentQuestionNavigator: React.FC = () => {
     return null;
 };
 
+/**
+ * Always-visible right-hand history rail.
+ *
+ * The earlier implementation was a bottom-right trigger button + click-to-open
+ * flyout. The three-view design asks for the history to be permanently shown
+ * on the right, like WorkBuddy: a column of the user's own utterances ("人的
+ * 对话"), right-aligned, each row ending in a short horizontal dash ("横线")
+ * that doubles as a conversation anchor. The current utterance is bold with a
+ * solid dark dash. No hiding, no trigger, no click-away, no Esc dismiss.
+ */
 export const RecentQuestions: React.FC = () => {
     const theme = useTheme();
     const { t } = useTranslation();
     const activeWorkspace = useSelector((state: DataFormulatorState) => state.activeWorkspace);
     const [items, setItems] = useState<RecentQuestion[]>(() => readItems());
-    // Shared with the thread pane: the round bar and the flyout read/write the
-    // same focus state (design doc §6 state layer).
-    const open = useYunjiSessionView(s => s.historyOpen);
-    const setOpen = (v: boolean | ((o: boolean) => boolean)) =>
-        setYunjiSessionView({ historyOpen: typeof v === 'function'
-            ? v(getYunjiSessionView().historyOpen) : v });
+    // Shared with the thread pane (design doc §6 state layer).
     const rounds = useYunjiSessionView(s => s.rounds);
     const focusedTurnKey = useYunjiSessionView(s => s.focusedTurnKey);
     // Two readings of the design doc: cross-session recent questions (default,
     // matches the WorkBuddy screenshot) and the current session's rounds.
     const [mode, setMode] = useState<'recent' | 'rounds'>('recent');
     const [hovered, setHovered] = useState<string | null>(null);
-    // The thread pane reports which round it is showing so the flyout can
+    // The thread pane reports which round it is showing so the rail can
     // highlight the matching question instead of just the newest one.
     const [focusedText, setFocusedText] = useState<string | null>(null);
 
@@ -308,7 +316,7 @@ export const RecentQuestions: React.FC = () => {
         };
     }, []);
 
-    // Fill in questions from sessions saved before the flyout existed.
+    // Fill in questions from sessions saved before the rail existed.
     // Delayed so the first paint / initial workspace load wins the network.
     useEffect(() => {
         const timer = window.setTimeout(() => { void backfillRecentQuestions(); }, 1200);
@@ -323,15 +331,6 @@ export const RecentQuestions: React.FC = () => {
         return () => window.removeEventListener('yunji:turn-focused', sync);
     }, []);
 
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [open]);
-
     const currentId = useMemo(() => {
         const focusMatch = focusedText
             ? items.find(i => i.text === focusedText || focusedText.includes(i.text.slice(0, 18)))
@@ -341,7 +340,6 @@ export const RecentQuestions: React.FC = () => {
     }, [items, activeWorkspace?.id, focusedText]);
 
     const handleSelect = useCallback((item: RecentQuestion) => {
-        setOpen(false);
         const detail = { sessionId: item.sessionId, text: item.text, ts: item.ts };
         // Legacy live items have no owning workspace: locate within the
         // current thread instead of asking the sidebar to switch sessions.
@@ -352,10 +350,9 @@ export const RecentQuestions: React.FC = () => {
         window.dispatchEvent(new CustomEvent('yunji:open-history', { detail }));
     }, []);
 
-    // Flyout round mode drives the main pane directly through shared state —
+    // Round mode drives the main pane directly through shared state —
     // no workspace reload, no scroll-only fallback.
     const handleSelectRound = useCallback((key: string) => {
-        setOpen(false);
         setYunjiSessionView({ focusedTurnKey: key, focusExpanded: false });
     }, []);
 
@@ -374,155 +371,120 @@ export const RecentQuestions: React.FC = () => {
     const surface = theme.palette.background.paper;
     const panelTitle = t('recentQuestions.title', { defaultValue: 'Recent questions' });
 
+    interface RailRow {
+        id: string;
+        text: string;
+        isCurrent: boolean;
+        onSelect: () => void;
+        removable: boolean;
+    }
+    const rows: RailRow[] = mode === 'rounds'
+        ? [...rounds].reverse().map(r => ({
+            id: r.key,
+            text: r.text,
+            isCurrent: r.key === focusedTurnKey,
+            onSelect: () => handleSelectRound(r.key),
+            removable: false,
+        }))
+        : items.map(item => ({
+            id: item.id,
+            text: item.text,
+            isCurrent: item.id === currentId,
+            onSelect: () => handleSelect(item),
+            removable: true,
+        }));
+
     return (
-        <ClickAwayListener onClickAway={() => setOpen(false)}>
-            <Box sx={{ position: 'absolute', right: 12, bottom: 12, zIndex: 1150 }}>
-                {open && (
-                    <Box
-                        sx={{
-                            position: 'absolute',
-                            right: 0,
-                            bottom: 42,
-                            width: 206,
-                            maxHeight: 360,
-                            overflowY: 'auto',
-                            bgcolor: surface,
-                            border: `1px solid ${borderColor}`,
-                            borderRadius: '12px',
-                            px: 1.25,
-                            py: 1,
-                            boxShadow: 'none',
-                        }}
-                    >
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.75, pb: 0.5 }}>
-                            <Typography component="span" onClick={() => setMode('recent')} sx={{
-                                fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
-                                fontWeight: mode === 'recent' ? 500 : 400,
-                                color: mode === 'recent' ? 'text.primary' : 'text.disabled',
-                                '&:hover': { color: 'text.primary' },
-                            }}>{panelTitle}</Typography>
-                            <Typography component="span" sx={{ fontSize: textVar.xxs, color: 'text.disabled' }}>·</Typography>
-                            <Typography component="span" onClick={() => setMode('rounds')} sx={{
-                                fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
-                                fontWeight: mode === 'rounds' ? 500 : 400,
-                                color: mode === 'rounds' ? 'text.primary' : 'text.disabled',
-                                '&:hover': { color: 'text.primary' },
-                            }}>{t('recentQuestions.tabRounds', { defaultValue: 'Current session rounds' })}</Typography>
-                        </Box>
-                        {mode === 'rounds' ? (
-                            rounds.length === 0 ? (
-                                <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
-                                    {t('recentQuestions.emptyRounds', { defaultValue: 'No rounds in this session' })}
-                                </Typography>
-                            ) : [...rounds].reverse().map(r => {
-                                const isCurrent = r.key === focusedTurnKey;
-                                return (
-                                    <Box key={r.key}
-                                        onClick={() => handleSelectRound(r.key)}
-                                        onMouseEnter={() => setHovered(r.key)}
-                                        onMouseLeave={() => setHovered(null)}
-                                        sx={{
-                                            display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
-                                            gap: 1, py: 0.75, cursor: 'pointer', borderRadius: '6px', px: 0.5,
-                                            '&:hover': { bgcolor: theme.palette.action.hover },
-                                        }}>
-                                        <Typography noWrap sx={{
-                                            fontSize: textVar.xs, flex: 1, minWidth: 0, textAlign: 'right',
-                                            fontWeight: isCurrent ? 500 : 400,
-                                            color: isCurrent ? 'text.primary' : 'text.secondary',
-                                        }}>{r.text}</Typography>
-                                        <Box sx={{
-                                            width: 10, height: hovered === r.key ? 2 : 1.5, flexShrink: 0,
-                                            bgcolor: isCurrent ? theme.palette.text.primary : theme.palette.text.disabled,
-                                            borderRadius: '1px',
-                                        }} />
-                                    </Box>
-                                );
-                            })
-                        ) : items.length === 0 ? (
-                            <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
-                                {t('recentQuestions.empty', { defaultValue: 'No recent questions' })}
-                            </Typography>
-                        ) : items.map(item => {
-                            const isCurrent = item.id === currentId;
-                            const isHovered = hovered === item.id;
-                            return (
-                                <Box
-                                    key={item.id}
-                                    onClick={() => handleSelect(item)}
-                                    onMouseEnter={() => setHovered(item.id)}
-                                    onMouseLeave={() => setHovered(null)}
-                                    sx={{
-                                        display: 'flex',
-                                        justifyContent: 'flex-end',
-                                        alignItems: 'center',
-                                        gap: 1,
-                                        py: 0.75,
-                                        cursor: 'pointer',
-                                        '&:hover': { bgcolor: theme.palette.action.hover },
-                                        borderRadius: '6px',
-                                        px: 0.5,
-                                    }}
-                                >
-                                    <Typography noWrap sx={{
-                                        fontSize: textVar.xs,
-                                        fontWeight: isCurrent ? 500 : 400,
-                                        color: isCurrent ? 'text.primary' : 'text.secondary',
-                                        flex: 1,
-                                        textAlign: 'right',
-                                        minWidth: 0,
-                                    }}>
-                                        {item.text}
-                                    </Typography>
-                                    <Tooltip title={isHovered ? t('recentQuestions.remove', { defaultValue: 'Remove from history' }) : ''} placement="left">
-                                        <Box
-                                            onClick={isHovered ? (e) => handleRemove(item.id, e) : undefined}
-                                            sx={{
-                                                width: 10,
-                                                height: isHovered ? 2 : 1.5,
-                                                flexShrink: 0,
-                                                bgcolor: isCurrent
-                                                    ? theme.palette.text.primary
-                                                    : theme.palette.text.disabled,
-                                                borderRadius: '1px',
-                                                cursor: isHovered ? 'pointer' : 'default',
-                                            }}
-                                        />
-                                    </Tooltip>
-                                </Box>
-                            );
-                        })}
-                        <Box sx={{
-                            position: 'absolute',
-                            left: 24,
-                            bottom: -6,
-                            width: 11,
-                            height: 11,
-                            bgcolor: surface,
-                            borderRight: `1px solid ${borderColor}`,
-                            borderBottom: `1px solid ${borderColor}`,
-                            transform: 'rotate(45deg)',
-                        }} />
-                    </Box>
-                )}
-                <Tooltip title={panelTitle} placement="left">
-                    <IconButton
-                        size="small"
-                        aria-label={panelTitle}
-                        onClick={() => setOpen(o => !o)}
-                        sx={{
-                            bgcolor: surface,
-                            border: `1px solid ${borderColor}`,
-                            color: open ? 'primary.main' : 'text.secondary',
-                            width: 30,
-                            height: 30,
-                            '&:hover': { bgcolor: theme.palette.action.hover },
-                        }}
-                    >
-                        <HistoryIcon sx={{ fontSize: 16 }} />
-                    </IconButton>
-                </Tooltip>
+        <Box
+            data-yunji-history-rail=""
+            aria-label={panelTitle}
+            sx={{
+                position: 'absolute',
+                right: 12,
+                top: 56,
+                bottom: 12,
+                width: 206,
+                zIndex: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                bgcolor: surface,
+                border: `1px solid ${borderColor}`,
+                borderRadius: '12px',
+                px: 1.25,
+                py: 1,
+                overflow: 'hidden',
+                boxShadow: 'none',
+            }}
+        >
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.75, pb: 0.75, flexShrink: 0 }}>
+                <Typography component="span" onClick={() => setMode('recent')} sx={{
+                    fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
+                    fontWeight: mode === 'recent' ? 500 : 400,
+                    color: mode === 'recent' ? 'text.primary' : 'text.disabled',
+                    '&:hover': { color: 'text.primary' },
+                }}>{panelTitle}</Typography>
+                <Typography component="span" sx={{ fontSize: textVar.xxs, color: 'text.disabled' }}>·</Typography>
+                <Typography component="span" onClick={() => setMode('rounds')} sx={{
+                    fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
+                    fontWeight: mode === 'rounds' ? 500 : 400,
+                    color: mode === 'rounds' ? 'text.primary' : 'text.disabled',
+                    '&:hover': { color: 'text.primary' },
+                }}>{t('recentQuestions.tabRounds', { defaultValue: 'Current session rounds' })}</Typography>
             </Box>
-        </ClickAwayListener>
+
+            {/* The thin right rule ties the per-row dashes into a WorkBuddy-like
+                anchor rail; the list itself owns the vertical scroll. */}
+            <Box sx={{
+                flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden',
+                borderRight: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
+                pr: 0.75,
+            }}>
+                {rows.length === 0 ? (
+                    <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
+                        {mode === 'rounds'
+                            ? t('recentQuestions.emptyRounds', { defaultValue: 'No rounds in this session' })
+                            : t('recentQuestions.empty', { defaultValue: 'No recent questions' })}
+                    </Typography>
+                ) : rows.map(row => {
+                    const isHovered = hovered === row.id;
+                    return (
+                        <Box
+                            key={row.id}
+                            data-yunji-rail-row={row.id}
+                            onClick={row.onSelect}
+                            onMouseEnter={() => setHovered(row.id)}
+                            onMouseLeave={() => setHovered(null)}
+                            sx={{
+                                display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
+                                gap: 1, py: 0.75, cursor: 'pointer', borderRadius: '6px', px: 0.5,
+                                '&:hover': { bgcolor: theme.palette.action.hover },
+                            }}
+                        >
+                            <Typography noWrap sx={{
+                                fontSize: textVar.xs, flex: 1, minWidth: 0, textAlign: 'right',
+                                fontWeight: row.isCurrent ? 500 : 400,
+                                color: row.isCurrent ? 'text.primary' : 'text.secondary',
+                            }}>{row.text}</Typography>
+                            <Tooltip title={row.removable && isHovered
+                                ? t('recentQuestions.remove', { defaultValue: 'Remove from history' }) : ''} placement="left">
+                                <Box
+                                    onClick={row.removable && isHovered ? (e) => handleRemove(row.id, e) : undefined}
+                                    sx={{
+                                        width: 10,
+                                        height: row.isCurrent ? 2 : (isHovered ? 2 : 1.5),
+                                        flexShrink: 0,
+                                        bgcolor: row.isCurrent
+                                            ? theme.palette.text.primary
+                                            : theme.palette.text.disabled,
+                                        borderRadius: '1px',
+                                        cursor: row.removable && isHovered ? 'pointer' : 'default',
+                                    }}
+                                />
+                            </Tooltip>
+                        </Box>
+                    );
+                })}
+            </Box>
+        </Box>
     );
 };

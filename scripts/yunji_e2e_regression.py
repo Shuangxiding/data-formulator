@@ -130,14 +130,15 @@ def base_checks():
         questions: q.length,
         header: hdr?.innerText?.slice(0,160)||null,
         chips: [...document.querySelectorAll('[data-yunji-thread-header] span')].length,
-        flyoutBtn: !!document.querySelector("[aria-label='最近提问']"),
+        rail: (()=>{const r=document.querySelector('[data-yunji-history-rail]');
+          return !!r && r.offsetParent!==null && r.getBoundingClientRect().width>=200;})(),
         errors: 0
       };
     })()""")
     check("ui.title", d.get("title") == "云集", d.get("title"))
     check("ui.locale-zh", d.get("lang") in (None, "zh", "zh-CN"), d.get("lang"))
     check("ui.recent-questions-backfill", (d.get("questions") or 0) >= 20, d.get("questions"))
-    check("ui.flyout-trigger", d.get("flyoutBtn"), d.get("flyoutBtn"))
+    check("ui.history-rail-visible", d.get("rail"), d.get("rail"))
 
 
 def sidebar_checks():
@@ -256,8 +257,7 @@ def minimal_thread_checks():
 
 
 def flyout_checks():
-    click("[aria-label='最近提问']")
-    sleep(0.5)
+    # The history rail is permanent now: no trigger click needed.
     d = eval_js("""(() => {
       const title=[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问');
       const tabRound=[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次');
@@ -267,13 +267,30 @@ def flyout_checks():
       const width=[...document.querySelectorAll('div')].find(x=>{
         const s=getComputedStyle(x); return s.position==='absolute' && s.width==='206px';
       }) ? '206px' : null;
-      return {title, tabRound, bars:bars.length, width,
-        panel:!!document.querySelector('[aria-label=\\"最近提问\\"]')};
+      const r=document.querySelector('[data-yunji-history-rail]');
+      const b=r?.getBoundingClientRect();
+      const rail=b?{top:Math.round(b.top), right:Math.round(innerWidth-b.right),
+        width:Math.round(b.width), height:Math.round(b.height)}:null;
+      const row=[...document.querySelectorAll('[data-yunji-rail-row]')][0];
+      const rowText=row?.querySelector('p,span,div');
+      return {title, tabRound, bars:bars.length, width, rail,
+        rowAlign:rowText?getComputedStyle(rowText).textAlign:null,
+        trigger:!!document.querySelector("button[aria-label='最近提问']"),
+        panel:!!r};
     })()""")
     check("flyout.title", d.get("title"), d.get("title"))
     check("flyout.round-tab", d.get("tabRound"), d.get("tabRound"))
     check("flyout.design-width", d.get("width") == "206px", d.get("width"))
     check("flyout.dash-marks", (d.get("bars") or 0) >= 3, d.get("bars"))
+    r = d.get("rail") or {}
+    # top is relative to the DF root container (which itself sits below the
+    # app bar), so 56 + ~40 = 96; assert "upper part / right edge" instead of
+    # an absolute viewport coordinate.
+    check("flyout.top-right-rail", bool(r) and (r.get("top") or 999) <= 140
+          and (r.get("top") or 999) < 200
+          and (r.get("right") or 999) <= 24 and (r.get("height") or 0) >= 200, d.get("rail"))
+    check("flyout.right-aligned-dialogue", d.get("rowAlign") == "right", d.get("rowAlign"))
+    check("flyout.no-trigger-button", not d.get("trigger"), d.get("trigger"))
 
     # Round mode: reading the same shared state as the thread pane.
     d = eval_js("""(() => {
@@ -310,18 +327,20 @@ def flyout_checks():
     check("flyout.round-switches-thread",
           any("第 1 /" in (x or "") for x in (d.get("roundBar") or [])), d)
 
-    # Back to the recent tab for the remaining checks.
-    click("[aria-label='最近提问']")
-    sleep(0.5)
+    # Back to the recent tab for the remaining checks; Esc must NOT hide the rail.
     eval_js("""(() => {
       const tab=[...document.querySelectorAll('span')].find(e=>e.textContent?.trim()==='最近提问');
       if(tab) tab.click(); return {clicked:!!tab};
     })()""")
     ab(["press", "Escape"])
     sleep(0.5)
-    d = eval_js("""(() => ({closed: ![...document.querySelectorAll('span,p')]
-      .some(e=>e.textContent?.trim()==='最近提问' && e.offsetParent!==null && e.tagName==='SPAN')}))()""")
-    check("flyout.esc-closes", d.get("closed"), d)
+    d = eval_js("""(() => {
+      const r=document.querySelector('[data-yunji-history-rail]');
+      return {visible: !!r && r.offsetParent!==null && r.getBoundingClientRect().width>=200,
+        title:[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问'
+          && e.offsetParent!==null && e.tagName==='SPAN')};
+    })()""")
+    check("flyout.always-visible", d.get("visible") and d.get("title"), d)
 
 
 def navigation_checks():
