@@ -14,22 +14,11 @@ import type { DataFormulatorState } from '../app/dfSlice';
 
 const COLLAPSE_KEY = 'yunji.sourcesCollapsed';
 
-/** Session ids look like `session_20261226_205043_4047`; reuse their timestamp
- *  as a cheap, dependency-free "started at" label. */
-function sessionTime(id: string | undefined): string | null {
-    if (!id) return null;
-    const m = id.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/);
-    if (!m) return null;
-    return `${m[2]}-${m[3]} ${m[4]}:${m[5]}`;
-}
-
 export const ThreadHeader: React.FC = () => {
     const theme = useTheme();
     const { t } = useTranslation();
     const activeWorkspace = useSelector((s: DataFormulatorState) => s.activeWorkspace);
     const inputTables = useSelector((s: DataFormulatorState) => s.inputTables);
-    const charts = useSelector((s: DataFormulatorState) => s.charts);
-    const reports = useSelector((s: DataFormulatorState) => s.generatedReports);
     const models = useSelector((s: DataFormulatorState) => s.models);
     const globalModels = useSelector((s: DataFormulatorState) => s.globalModels);
     const selectedModelId = useSelector((s: DataFormulatorState) => s.selectedModelId);
@@ -49,7 +38,6 @@ export const ThreadHeader: React.FC = () => {
         const m = all.find(x => x.id === selectedModelId) ?? all[0];
         return m?.model || m?.id || null;
     }, [models, globalModels, selectedModelId]);
-    const started = sessionTime(activeWorkspace?.id);
     const tableNames = useMemo(() => {
         const seen = new Set<string>();
         return (inputTables || [])
@@ -57,13 +45,10 @@ export const ThreadHeader: React.FC = () => {
             .filter(n => { if (seen.has(n)) return false; seen.add(n); return true; });
     }, [inputTables]);
 
-    const meta = [
-        modelName,
-        started,
-        t('threadView.metaTable', { count: (inputTables || []).length }),
-        t('threadView.metaChart', { count: (charts || []).length }),
-        t('threadView.metaReport', { count: (reports || []).length }),
-    ].filter(Boolean).join(' · ');
+    // §5.2 / three-view design: the header keeps only the model name. Table /
+    // chart / report counts and the start time live in the left session list's
+    // current-item meta line, so repeating them here is redundant.
+    const meta = modelName;
 
     const mutedBg = theme.palette.action.hover;
     const border = theme.palette.divider;

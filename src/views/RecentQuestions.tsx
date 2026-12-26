@@ -27,6 +27,7 @@ import { apiRequest } from '../app/apiClient';
 import { getUrls } from '../app/utils';
 import { loadWorkspace, onWorkspaceListChanged, WorkspaceLoadSupersededError } from '../app/workspaceService';
 import { dfActions } from '../app/dfSlice';
+import { getYunjiSessionView, setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 
 const STORAGE_KEY = 'yunji.recentQuestions';
 const REMOVED_KEY = 'yunji.removedRecentQuestions';
@@ -279,7 +280,17 @@ export const RecentQuestions: React.FC = () => {
     const { t } = useTranslation();
     const activeWorkspace = useSelector((state: DataFormulatorState) => state.activeWorkspace);
     const [items, setItems] = useState<RecentQuestion[]>(() => readItems());
-    const [open, setOpen] = useState(false);
+    // Shared with the thread pane: the round bar and the flyout read/write the
+    // same focus state (design doc §6 state layer).
+    const open = useYunjiSessionView(s => s.historyOpen);
+    const setOpen = (v: boolean | ((o: boolean) => boolean)) =>
+        setYunjiSessionView({ historyOpen: typeof v === 'function'
+            ? v(getYunjiSessionView().historyOpen) : v });
+    const rounds = useYunjiSessionView(s => s.rounds);
+    const focusedTurnKey = useYunjiSessionView(s => s.focusedTurnKey);
+    // Two readings of the design doc: cross-session recent questions (default,
+    // matches the WorkBuddy screenshot) and the current session's rounds.
+    const [mode, setMode] = useState<'recent' | 'rounds'>('recent');
     const [hovered, setHovered] = useState<string | null>(null);
     // The thread pane reports which round it is showing so the flyout can
     // highlight the matching question instead of just the newest one.
@@ -341,6 +352,13 @@ export const RecentQuestions: React.FC = () => {
         window.dispatchEvent(new CustomEvent('yunji:open-history', { detail }));
     }, []);
 
+    // Flyout round mode drives the main pane directly through shared state —
+    // no workspace reload, no scroll-only fallback.
+    const handleSelectRound = useCallback((key: string) => {
+        setOpen(false);
+        setYunjiSessionView({ focusedTurnKey: key, focusExpanded: false });
+    }, []);
+
     const handleRemove = useCallback((id: string, e: React.MouseEvent) => {
         e.stopPropagation();
         const current = readItems();
@@ -365,7 +383,7 @@ export const RecentQuestions: React.FC = () => {
                             position: 'absolute',
                             right: 0,
                             bottom: 42,
-                            width: 236,
+                            width: 206,
                             maxHeight: 360,
                             overflowY: 'auto',
                             bgcolor: surface,
@@ -376,15 +394,52 @@ export const RecentQuestions: React.FC = () => {
                             boxShadow: 'none',
                         }}
                     >
-                        <Typography sx={{
-                            fontSize: textVar.xxs,
-                            color: 'text.disabled',
-                            textAlign: 'right',
-                            pb: 0.5,
-                        }}>
-                            {panelTitle}
-                        </Typography>
-                        {items.length === 0 ? (
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.75, pb: 0.5 }}>
+                            <Typography component="span" onClick={() => setMode('recent')} sx={{
+                                fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
+                                fontWeight: mode === 'recent' ? 500 : 400,
+                                color: mode === 'recent' ? 'text.primary' : 'text.disabled',
+                                '&:hover': { color: 'text.primary' },
+                            }}>{panelTitle}</Typography>
+                            <Typography component="span" sx={{ fontSize: textVar.xxs, color: 'text.disabled' }}>·</Typography>
+                            <Typography component="span" onClick={() => setMode('rounds')} sx={{
+                                fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
+                                fontWeight: mode === 'rounds' ? 500 : 400,
+                                color: mode === 'rounds' ? 'text.primary' : 'text.disabled',
+                                '&:hover': { color: 'text.primary' },
+                            }}>{t('recentQuestions.tabRounds', { defaultValue: 'Current session rounds' })}</Typography>
+                        </Box>
+                        {mode === 'rounds' ? (
+                            rounds.length === 0 ? (
+                                <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
+                                    {t('recentQuestions.emptyRounds', { defaultValue: 'No rounds in this session' })}
+                                </Typography>
+                            ) : [...rounds].reverse().map(r => {
+                                const isCurrent = r.key === focusedTurnKey;
+                                return (
+                                    <Box key={r.key}
+                                        onClick={() => handleSelectRound(r.key)}
+                                        onMouseEnter={() => setHovered(r.key)}
+                                        onMouseLeave={() => setHovered(null)}
+                                        sx={{
+                                            display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
+                                            gap: 1, py: 0.75, cursor: 'pointer', borderRadius: '6px', px: 0.5,
+                                            '&:hover': { bgcolor: theme.palette.action.hover },
+                                        }}>
+                                        <Typography noWrap sx={{
+                                            fontSize: textVar.xs, flex: 1, minWidth: 0, textAlign: 'right',
+                                            fontWeight: isCurrent ? 500 : 400,
+                                            color: isCurrent ? 'text.primary' : 'text.secondary',
+                                        }}>{r.text}</Typography>
+                                        <Box sx={{
+                                            width: 10, height: hovered === r.key ? 2 : 1.5, flexShrink: 0,
+                                            bgcolor: isCurrent ? theme.palette.text.primary : theme.palette.text.disabled,
+                                            borderRadius: '1px',
+                                        }} />
+                                    </Box>
+                                );
+                            })
+                        ) : items.length === 0 ? (
                             <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
                                 {t('recentQuestions.empty', { defaultValue: 'No recent questions' })}
                             </Typography>
@@ -439,7 +494,7 @@ export const RecentQuestions: React.FC = () => {
                         })}
                         <Box sx={{
                             position: 'absolute',
-                            left: 22,
+                            left: 24,
                             bottom: -6,
                             width: 11,
                             height: 11,

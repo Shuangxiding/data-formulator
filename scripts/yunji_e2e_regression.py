@@ -188,10 +188,11 @@ def thread_header_checks():
       const txt=hdr?.innerText||'';
       const toggle=[...document.querySelectorAll('[data-yunji-thread-header] *')]
         .some(e=>e.children.length===0 && /折叠数据源|展开数据源/.test(e.textContent||''));
-      return {header:txt.slice(0,180), toggle, meta:/表|图|报告/.test(txt), chips:
+      return {header:txt.slice(0,180), toggle,
+        modelOnly:/deepseek-/.test(txt) && !/\\d+\\s*(表|图|报告)/.test(txt), chips:
         [...document.querySelectorAll('[data-yunji-thread-header] span')].length};
     })()""")
-    check("header.title-meta", bool(d.get("meta")), d.get("header"))
+    check("header.model-only-meta", bool(d.get("modelOnly")), d.get("header"))
     check("header.chip-row", (d.get("chips") or 0) >= 2, d.get("chips"))
     check("header.collapse-toggle", d.get("toggle"), d.get("toggle"))
 
@@ -258,19 +259,68 @@ def flyout_checks():
     click("[aria-label='最近提问']")
     sleep(0.5)
     d = eval_js("""(() => {
-      const title=[...document.querySelectorAll('p')].some(p=>p.textContent?.trim()==='最近提问');
+      const title=[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问');
+      const tabRound=[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次');
       const bars=[...document.querySelectorAll('div')].filter(x=>{
         const s=getComputedStyle(x); return s.width==='10px' && parseFloat(s.height)<=2.5;
       });
-      const bold=[...document.querySelectorAll('*')].filter(e=>e.children.length===0 &&
-        getComputedStyle(e).fontWeight==='500' && (e.textContent||'').length>12);
-      return {title, bars:bars.length, bold:bold.length, panel:!!document.querySelector('[aria-label=\\"最近提问\\"]')};
+      const width=[...document.querySelectorAll('div')].find(x=>{
+        const s=getComputedStyle(x); return s.position==='absolute' && s.width==='206px';
+      }) ? '206px' : null;
+      return {title, tabRound, bars:bars.length, width,
+        panel:!!document.querySelector('[aria-label=\\"最近提问\\"]')};
     })()""")
     check("flyout.title", d.get("title"), d.get("title"))
+    check("flyout.round-tab", d.get("tabRound"), d.get("tabRound"))
+    check("flyout.design-width", d.get("width") == "206px", d.get("width"))
     check("flyout.dash-marks", (d.get("bars") or 0) >= 3, d.get("bars"))
+
+    # Round mode: reading the same shared state as the thread pane.
+    d = eval_js("""(() => {
+      const tab=[...document.querySelectorAll('span')].find(e=>e.textContent?.trim()==='本会话轮次');
+      if(tab) tab.click(); return {clicked:!!tab};
+    })()""")
+    sleep(0.6)
+    d = eval_js("""(() => {
+      const rows=[...document.querySelectorAll('div')].filter(x=>{
+        const s=getComputedStyle(x); return s.width==='10px' && parseFloat(s.height)<=2.5;
+      }).map(x=>x.parentElement);
+      const bold=rows.filter(r=>[...r.querySelectorAll('*')].some(e=>e.children.length===0
+        && getComputedStyle(e).fontWeight==='500'));
+      return {rows:rows.length, bold:bold.length,
+        texts:rows.slice(0,3).map(r=>r?.innerText?.slice(0,40))};
+    })()""")
+    check("flyout.round-rows", (d.get("rows") or 0) >= 1, d)
+    check("flyout.round-current", (d.get("bold") or 0) >= 1, d.get("bold"))
+    # Switch to the first round through the flyout and check the round bar.
+    eval_js("""(() => {
+      const dashes=[...document.querySelectorAll('div')].filter(x=>{
+        const s=getComputedStyle(x); return s.width==='10px' && parseFloat(s.height)<=2.5;
+      });
+      const dash=dashes[dashes.length-1];
+      if(dash?.parentElement) dash.parentElement.click();
+      return {clicked:!!dash};
+    })()""")
+    sleep(1)
+    d = eval_js("""(() => ({
+      roundBar:[...document.querySelectorAll('*')].filter(e=>e.children.length===0
+        && /第 \\d+ \\/ \\d+ 轮/.test(e.textContent||'')).map(e=>e.textContent),
+      closed:![...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='本会话轮次' && e.offsetParent!==null),
+    }))()""")
+    check("flyout.round-switches-thread",
+          any("第 1 /" in (x or "") for x in (d.get("roundBar") or [])), d)
+
+    # Back to the recent tab for the remaining checks.
+    click("[aria-label='最近提问']")
+    sleep(0.5)
+    eval_js("""(() => {
+      const tab=[...document.querySelectorAll('span')].find(e=>e.textContent?.trim()==='最近提问');
+      if(tab) tab.click(); return {clicked:!!tab};
+    })()""")
     ab(["press", "Escape"])
     sleep(0.5)
-    d = eval_js("""(() => ({closed: ![...document.querySelectorAll('p')].some(p=>p.textContent?.trim()==='最近提问' && p.offsetParent!==null)}))()""")
+    d = eval_js("""(() => ({closed: ![...document.querySelectorAll('span,p')]
+      .some(e=>e.textContent?.trim()==='最近提问' && e.offsetParent!==null && e.tagName==='SPAN')}))()""")
     check("flyout.esc-closes", d.get("closed"), d)
 
 

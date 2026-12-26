@@ -2,7 +2,9 @@
   "recentQuestions": {
     "title": "最近提问",
     "empty": "暂无记录",
-    "remove": "从历史移除"
+    "remove": "从历史移除",
+    "tabRounds": "本会话轮次",
+    "emptyRounds": "当前会话暂无轮次"
   },
   "threadView": {
     "fallbackTitle": "云集",
@@ -878,10 +880,14 @@
     "configureConnector": "编辑连接",
     "linkLocalFolder": "链接本地文件夹",
     "newSession": "新建会话",
+    "newSessionLabel": "+ 新建会话",
     "noSessions": "暂无已保存的会话",
     "tableCount": "{{count}} 个表格",
     "chartCount": "{{count}} 个图表",
     "andMore": "+{{count}} 更多",
+    "tableCountCompact": "{{count}} 表",
+    "chartCountCompact": "{{count}} 图",
+    "reportCountCompact": "{{count}} 报告",
     "emptyWorkspace": "空工作区",
     "unableToLoadInfo": "无法加载信息",
     "openingWorkspace": "正在打开工作区...",

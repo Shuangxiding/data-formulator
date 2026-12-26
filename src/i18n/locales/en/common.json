@@ -2,7 +2,9 @@
   "recentQuestions": {
     "title": "Recent questions",
     "empty": "No recent questions",
-    "remove": "Remove from history"
+    "remove": "Remove from history",
+    "tabRounds": "Current session rounds",
+    "emptyRounds": "No rounds in this session"
   },
   "threadView": {
     "fallbackTitle": "Yunji",
@@ -881,10 +883,17 @@
     "configureConnector": "Edit connection",
     "linkLocalFolder": "Link local folder",
     "newSession": "New session",
+    "newSessionLabel": "+ New session",
     "noSessions": "No saved sessions",
     "tableCount": "{{count}} table(s)",
     "chartCount": "{{count}} chart(s)",
     "andMore": "+{{count}} more",
+    "tableCountCompact_one": "{{count}} table",
+    "tableCountCompact_other": "{{count}} tables",
+    "chartCountCompact_one": "{{count}} chart",
+    "chartCountCompact_other": "{{count}} charts",
+    "reportCountCompact_one": "{{count}} report",
+    "reportCountCompact_other": "{{count}} reports",
     "emptyWorkspace": "Empty workspace",
     "unableToLoadInfo": "Unable to load info",
     "openingWorkspace": "Opening workspace...",

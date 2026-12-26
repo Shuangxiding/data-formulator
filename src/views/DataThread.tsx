@@ -33,6 +33,7 @@ import type { CatalogTableDragItem } from '../components/DndTypes';
 import { ScrollFadeEdge, useScrollFade } from '../components/ScrollFade';
 import { loadTable } from '../app/tableThunks';
 import { AppDispatch } from '../app/store';
+import { resetYunjiSessionView, setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 import dfLogo from '../assets/df-logo.svg';
 
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -2749,8 +2750,12 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
     // ─── Yunji focus-turn mode (§4 three-level navigation) ───
     // The main pane renders ONE thread entry (one "round") instead of the full
     // multi-column timeline; the flyout / round bar are the second-level nav.
-    const [focusedTurnKey, setFocusedTurnKey] = useState<string | null>(null);
-    const [focusExpanded, setFocusExpanded] = useState(false);
+    // Shared with the history flyout (§6 state layer): one source of truth for
+    // the focused round, the "show all" override and the round list.
+    const focusedTurnKey = useYunjiSessionView(s => s.focusedTurnKey);
+    const focusExpanded = useYunjiSessionView(s => s.focusExpanded);
+    const setFocusedTurnKey = (key: string | null) => setYunjiSessionView({ focusedTurnKey: key });
+    const setFocusExpanded = (v: boolean) => setYunjiSessionView({ focusExpanded: v });
     // Set after allThreadEntries is built, so the event handler (registered
     // earlier in the component body) can resolve a prompt to an entry key.
     const resolveTurnRef = useRef<(text: string) => string | null>(() => null);
@@ -3383,6 +3388,31 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         }
         return null;
     };
+
+    // Publish the round list to the shared view state so the flyout's
+    // "current session" tab can switch rounds through the same source of truth.
+    const roundSignature = focusableIndices.map(i => allThreadEntries[i].key).join('|');
+    const activeWsId = useSelector((s: DataFormulatorState) => s.activeWorkspace?.id);
+    const lastWsIdRef = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        // A workspace switch must not inherit another session's focused round.
+        if (lastWsIdRef.current !== undefined && lastWsIdRef.current !== activeWsId) {
+            resetYunjiSessionView();
+        }
+        lastWsIdRef.current = activeWsId;
+        setYunjiSessionView({
+            rounds: focusableIndices.map(i => {
+                const entry = allThreadEntries[i];
+                const texts = questionTextsOfEntry(entry);
+                return {
+                    key: entry.key,
+                    text: texts[texts.length - 1] || entry.threadLabel || entry.key,
+                    sessionId: activeWsId ?? null,
+                };
+            }),
+            focusedRoundIndex: focusPos,
+        });
+    }, [roundSignature, activeWsId, focusedIdx, focusPos]);
 
     // Keep the flyout's highlighted row aligned with the visible round.
     useEffect(() => {

@@ -419,6 +419,7 @@ const DataSourceSidebarPanel: React.FC<{
     const dispatch = useDispatch<AppDispatch>();
 
     const activeWorkspace = useSelector((state: DataFormulatorState) => state.activeWorkspace);
+    const currentReportCount = useSelector((state: DataFormulatorState) => (state.generatedReports || []).length);
     const identityKey = useSelector(
         (state: DataFormulatorState) => `${state.identity.type}:${state.identity.id}`,
     );
@@ -2262,8 +2263,11 @@ const DataSourceSidebarPanel: React.FC<{
                 <Box
                     sx={{ ...panelHeaderSx, borderBottomColor: sidebarEdge.border }}
                 >
-                    <Typography sx={{ fontSize: textVar.sm, fontWeight: 500, color: 'text.secondary' }}>
-                        {t('sidebar.sessions', { defaultValue: 'Sessions' })}
+                    <Typography
+                        onClick={() => dispatch(dfActions.resetState())}
+                        sx={{ fontSize: textVar.sm, fontWeight: 500, color: 'text.secondary',
+                            cursor: 'pointer', userSelect: 'none', '&:hover': { color: 'primary.main' } }}>
+                        {t('sidebar.newSessionLabel', { defaultValue: '+ New session' })}
                     </Typography>
                     <Box sx={{ flex: 1 }} />
                     <Tooltip title="搜索会话 (⌘K)" placement="bottom">
@@ -2531,8 +2535,9 @@ const DataSourceSidebarPanel: React.FC<{
                                 pl: 1.25, pr: 0.75, pb: 0.5, userSelect: 'none',
                             }}>
                                 {[
-                                    s.table_count != null ? `${s.table_count} 表` : null,
-                                    s.chart_count != null && s.chart_count > 0 ? `${s.chart_count} 图` : null,
+                                    s.table_count != null ? t('sidebar.tableCountCompact', { count: s.table_count }) : null,
+                                    s.chart_count != null && s.chart_count > 0 ? t('sidebar.chartCountCompact', { count: s.chart_count }) : null,
+                                    currentReportCount > 0 ? t('sidebar.reportCountCompact', { count: currentReportCount }) : null,
                                     formatCompactTime(s.saved_at || s.created_at) || null,
                                 ].filter(Boolean).join(' · ')}
                             </Typography>
