@@ -384,8 +384,12 @@ export const SourceTableShelf: FC<{
     /** Tables highlighted by the current focus (computed once in DataThread). */
     highlightedTableIds: string[];
     focusedTableId?: string;
+    /** Yunji minimal view: the source names already live in ThreadHeader's
+     *  chip row, so start collapsed to avoid repeating the whole list. The
+     *  shelf stays one click away and keeps its "add data" entry point. */
+    minimal?: boolean;
     sx?: SxProps;
-}> = function ({ inputTables, highlightedTableIds, focusedTableId, sx }) {
+}> = function ({ inputTables, highlightedTableIds, focusedTableId, minimal = false, sx }) {
 
     const theme = useTheme();
     const { t } = useTranslation();
@@ -396,7 +400,7 @@ export const SourceTableShelf: FC<{
     const inferredTableNames = useSelector((state: DataFormulatorState) => state.tableSemantics);
     const activeWorkspace = useSelector((state: DataFormulatorState) => state.activeWorkspace);
 
-    const [sectionExpanded, setSectionExpanded] = useState(true);
+    const [sectionExpanded, setSectionExpanded] = useState(!minimal);
     const [expanded, setExpanded] = useState(false);
     const [addDataDialogOpen, setAddDataDialogOpen] = useState(false);
 
@@ -687,9 +691,11 @@ export const SourceTableShelf: FC<{
             <Box sx={{ pr: CARD_INSET_RIGHT, display: 'flex', alignItems: 'center', minHeight: 16 }}>
                 <Typography sx={{
                     flex: 1,
-                    fontSize: textVar.xs, fontWeight: 700,
-                    textTransform: 'uppercase', letterSpacing: '0.02em',
-                    color: 'rgba(0,0,0,0.55)',
+                    fontSize: textVar.xs,
+                    fontWeight: minimal ? 500 : 700,
+                    textTransform: minimal ? 'none' : 'uppercase',
+                    letterSpacing: minimal ? 'normal' : '0.02em',
+                    color: minimal ? theme.palette.text.disabled : 'rgba(0,0,0,0.55)',
                 }}>
                     {t('dataThread.dataSources', { defaultValue: 'Data sources' })}
                 </Typography>
@@ -764,13 +770,13 @@ export const SourceTableShelf: FC<{
                                 justifyContent: 'flex-start',
                                 px: 1, py: 0.75,
                                 borderRadius: '6px',
-                                backgroundColor: 'rgba(0,0,0,0.045)',
+                                backgroundColor: alpha(theme.palette.text.primary, 0.045),
                                 color: 'text.secondary',
                                 textTransform: 'none',
                                 fontSize: textVar.xs,
                                 fontWeight: 400,
                                 '& .MuiButton-startIcon': { mr: 0.75 },
-                                '&:hover': { backgroundColor: 'rgba(0,0,0,0.08)' },
+                                '&:hover': { backgroundColor: alpha(theme.palette.text.primary, 0.08) },
                             }}
                         >
                             {t('dataThread.tablesAvailableToAgent', {

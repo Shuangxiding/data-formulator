@@ -91,6 +91,13 @@ import { InteractionEntryCard, ResolvedConversationCard, getEntryGutterIcon, get
 import { fittableThreadColumnsFor, iconVar, textVar } from '../app/layout';
 import { useLayout } from '../app/LayoutProvider';
 
+/** Yunji minimal thread view switch. Kept at module scope so the column
+ *  layout (DataThread) and the row chrome (WorkspacePanel) agree on the
+ *  same presentation mode without threading a prop through every layer. */
+const isMinimalThreadView = () => {
+    try { return localStorage.getItem('yunji.threadClassic') !== '1'; } catch { return true; }
+};
+
 /** Pick the icon component for a step line based on known prefixes. */
 // Re-exported from InteractionEntryCard — kept here for backward compat with gutter icon logic
 
@@ -1718,9 +1725,7 @@ let SingleThreadGroupView: FC<{
     // `localStorage.setItem('yunji.threadClassic','1')` if a layout regression
     // ever shows up. Data flow, item construction and column budgeting stay
     // untouched — this is a pure presentation-layer change.
-    const MINIMAL_THREAD_VIEW = (() => {
-        try { return localStorage.getItem('yunji.threadClassic') !== '1'; } catch { return true; }
-    })();
+    const MINIMAL_THREAD_VIEW = isMinimalThreadView();
     const TIMELINE_WIDTH = MINIMAL_THREAD_VIEW ? 0 : 14;
     const TIMELINE_GAP = MINIMAL_THREAD_VIEW ? '0px' : '4px'; // gap between timeline and card content
     const DOT_SIZE = 6;
@@ -3328,6 +3333,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                 inputTables={inputTables}
                 highlightedTableIds={globalHighlightedTableIds}
                 focusedTableId={canvasOwnedByTurn ? undefined : focusedTableId}
+                minimal={isMinimalThreadView()}
                 sx={entrySx} />;
         }
 
