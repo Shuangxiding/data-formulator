@@ -21,12 +21,10 @@ import {
     Box,
     Tooltip,
     Button,
-    Divider,
     useTheme,
     useMediaQuery,
     alpha,
     Backdrop,
-    Link,
     Select,
     MenuItem,
     TextField,
@@ -60,7 +58,8 @@ import { ModelSelectionButton } from './ModelSelectionDialog';
 import { UnifiedDataUploadDialog, UploadTabType, DataLoadMenu, ConnectorInstance } from './UnifiedDataUploadDialog';
 import { ReportView } from './ReportView';
 import { DataSourceSidebar } from './DataSourceSidebar';
-import GitHubIcon from '@mui/icons-material/GitHub';
+import { RecentQuestions, RecentQuestionNavigator } from './RecentQuestions';
+import { ThreadHeader } from './ThreadHeader';
 import { ExampleSession, exampleSessions, ExampleSessionCard, fetchExampleSessions } from './ExampleSessions';
 import { useDataRefresh, useDerivedTableRefresh } from '../app/useDataRefresh';
 import { useTranslation } from 'react-i18next';
@@ -646,13 +645,17 @@ export const DataFormulatorFC = ({ }) => {
     }, [canvasOpen, preferredColumns, splitWidth, tokens.canvas.min]);
 
     const threadPanel = (
-        <DataThread centered={!canvasOpen} denseColumns={isPhone} sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            alignContent: 'flex-start',
-            height: '100%',
-        }}/>
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, overflow: 'hidden' }}>
+            <ThreadHeader />
+            <DataThread centered={!canvasOpen} denseColumns={isPhone} sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                alignContent: 'flex-start',
+                flex: 1,
+                minHeight: 0,
+            }}/>
+        </Box>
     );
 
     const canvasPanel = (
@@ -765,24 +768,10 @@ export const DataFormulatorFC = ({ }) => {
         </Box>
     );
 
-    let footer = <Box sx={{ color: 'text.secondary', display: 'flex', 
+    let footer = <Box sx={{ color: 'text.secondary', display: 'flex',
             backgroundColor: 'rgba(255, 255, 255, 0.89)',
-            alignItems: 'center', justifyContent: 'center' }}>
-        <Button size="small" color="inherit" 
-            sx={{ textTransform: 'none'}} 
-            target="_blank" rel="noopener noreferrer" 
-            href="https://www.microsoft.com/en-us/privacy/privacystatement">{t('footer.privacyCookies')}</Button>
-        <Divider orientation="vertical" variant="middle" flexItem sx={{ mx: 1 }} />
-        <Button size="small" color="inherit" 
-            sx={{ textTransform: 'none'}} 
-            target="_blank" rel="noopener noreferrer" 
-            href="https://www.microsoft.com/en-us/legal/intellectualproperty/copyright">{t('footer.termsOfUse')}</Button>
-        <Divider orientation="vertical" variant="middle" flexItem sx={{ mx: 1 }} />
-        <Button size="small" color="inherit" 
-            sx={{ textTransform: 'none'}} 
-            target="_blank" rel="noopener noreferrer" 
-            href="https://github.com/microsoft/data-formulator/issues">{t('footer.contactUs')}</Button>
-        <Typography sx={{ display: 'inline', fontSize: textVar.sm, ml: 1 }}> @ {new Date().getFullYear()}</Typography>
+            alignItems: 'center', justifyContent: 'center', py: 0.25 }}>
+        <Typography sx={{ display: 'inline', fontSize: textVar.sm }}>云集 · 喜珊互联 © {new Date().getFullYear()}</Typography>
     </Box>
 
     let dataUploadRequestBox = <Box sx={{
@@ -794,10 +783,10 @@ export const DataFormulatorFC = ({ }) => {
             backgroundSize: '16px 16px',
             flex: 1, minWidth: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%',
         }}>
-        <Box sx={{mx:'auto', pb: 8, display: "flex", flexDirection: "column", textAlign: "center", maxWidth: 1024, width: '100%', px: 2, boxSizing: 'border-box' }}>
+        <Box sx={{mx:'auto', pb: 4, display: "flex", flexDirection: "column", textAlign: "center", maxWidth: 1024, width: '100%', px: 2, boxSizing: 'border-box' }}>
             {/* Hero — fills the viewport so title + input own the first screen;
                 Demos/Sessions live below the fold and just peek up. */}
-            <Box sx={{ minHeight: 'calc(100vh - 150px)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+            <Box sx={{ minHeight: 'min(420px, calc(100vh - 150px))', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.25 }, mx: 'auto' }}>
                 <Box
                     component="img"
@@ -879,29 +868,12 @@ export const DataFormulatorFC = ({ }) => {
                         sx={{ color: 'text.secondary', fontSize: textVar.sm, lineHeight: 1.5, flex: 1 }}
                     >
                         {t('landing.demoBannerBody', {
-                            defaultValue:
-                                'This is a demo site! Try the examples below or upload files. To work with large datasets, connect to databases, link local folders, create persisted analysis sessions, use custom models, and manage users, check the ',
+                            defaultValue: '院内体验版：可直接试用下方脱敏样例，或上传本地文件开始分析。',
                         })}
-                        <Link
-                            href="https://github.com/microsoft/data-formulator"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            underline="hover"
-                            sx={{
-                                color: 'primary.main',
-                                '&:hover': { color: 'primary.dark' },
-                            }}
-                        >
-                            <GitHubIcon
-                                sx={{
-                                    fontSize: '1em',
-                                    verticalAlign: '-0.15em',
-                                    mr: 0.4,
-                                }}
-                            />
-                            {t('landing.demoBannerCta', { defaultValue: 'installation guide' })}
-                        </Link>
-                        {t('landing.demoBannerSuffix', { defaultValue: '.' })}
+                        <Box component="span" sx={{ color: 'primary.main', fontWeight: 500 }}>
+                            {t('landing.demoBannerCta', { defaultValue: '如有问题请联系信息科' })}
+                        </Box>
+                        {t('landing.demoBannerSuffix', { defaultValue: '。' })}
                     </Typography>
                 </Box>
             )}
@@ -1140,6 +1112,8 @@ export const DataFormulatorFC = ({ }) => {
                     initialTab={uploadDialogInitialTab}
                     onConnectorsChanged={handleConnectorsChanged}
                 />
+                <RecentQuestions />
+                <RecentQuestionNavigator />
                 {/* Loading overlay for session loading */}
                 <Backdrop
                     open={sessionLoading}

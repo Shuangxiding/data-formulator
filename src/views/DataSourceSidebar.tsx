@@ -55,6 +55,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import LinkOffOutlinedIcon from '@mui/icons-material/LinkOffOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
@@ -66,7 +67,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import { KnowledgePanel } from './KnowledgePanel';
 
 import { DataFormulatorState, dfActions, dfSelectors } from '../app/dfSlice';
-import { AppDispatch } from '../app/store';
+import { AppDispatch, store } from '../app/store';
 import { CONNECTOR_URLS, CONNECTOR_ACTION_URLS, SourceTableRef, translateBackend } from '../app/utils';
 import { apiRequest } from '../app/apiClient';
 import { LoadableState, errorLoadable, loadingLoadable, successLoadable } from '../app/loadableState';
@@ -581,6 +582,47 @@ const DataSourceSidebarPanel: React.FC<{
             .catch(() => { /* session list is best-effort */ });
     }, []);
 
+    // ── Minimal session list (WorkBuddy-style) ──────────────────────────────
+    // Plain single-line rows, time groups, and a keyboard-driven search (⌘K).
+    // Searches stay local to this panel; no extra redux state is persisted.
+    const [sessionQuery, setSessionQuery] = useState('');
+    const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
+    const sessionSearchRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setSessionSearchOpen(true);
+                window.setTimeout(() => sessionSearchRef.current?.focus(), 0);
+            } else if (e.key === 'Escape' && sessionSearchOpen) {
+                setSessionSearchOpen(false);
+                setSessionQuery('');
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [sessionSearchOpen]);
+
+    const groupedSessions = useMemo(() => {
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const weekAgo = startOfToday - 7 * 24 * 60 * 60 * 1000;
+        const groups: { label: string; items: WorkspaceSummary[] }[] = [
+            { label: t('sidebar.todayGroup', { defaultValue: '今天' }), items: [] },
+            { label: t('sidebar.weekGroup', { defaultValue: '近 7 天' }), items: [] },
+            { label: t('sidebar.olderGroup', { defaultValue: '更早' }), items: [] },
+        ];
+        const q = sessionQuery.trim().toLowerCase();
+        for (const s of sortedSessions) {
+            if (q && !(s.display_name || '').toLowerCase().includes(q)) continue;
+            const ts = new Date(s.saved_at || s.created_at || '').getTime();
+            const gi = !ts || Number.isNaN(ts) ? 2 : ts >= startOfToday ? 0 : ts >= weekAgo ? 1 : 2;
+            groups[gi].items.push(s);
+        }
+        return groups.filter(g => g.items.length > 0);
+    }, [sortedSessions, sessionQuery, t]);
+
     // Inline rename state for sidebar session rows.
     const [renamingSession, setRenamingSession] = useState<string | null>(null);
     const [renameSessionDraft, setRenameSessionDraft] = useState('');
@@ -716,6 +758,39 @@ const DataSourceSidebarPanel: React.FC<{
         }
         dispatch(dfActions.setSessionLoading({ loading: false }));
     }, [dispatch]);
+
+    // Jump from a session row straight to its report (design §5.1 `···` menu).
+    // Loading another workspace first is required: reports live in that
+    // workspace's persisted state, not in the sidebar's summary list.
+    const handleJumpToReport = useCallback(async (sessionId: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        try {
+            if (activeWorkspace?.id !== sessionId) await handleOpenSession(sessionId);
+            const reports = (store.getState() as any)?.generatedReports || [];
+            const report = reports[reports.length - 1];
+            if (report) {
+                dispatch(dfActions.setFocused({ type: 'report', reportId: report.id }));
+            } else {
+                dispatch(dfActions.addMessages({
+                    timestamp: Date.now(), type: 'info', component: 'workspace',
+                    value: t('sidebar.noReportInSession', { defaultValue: '该会话暂无报告' }),
+                }));
+            }
+        } catch { /* best-effort */ }
+    }, [activeWorkspace?.id, handleOpenSession, dispatch, t]);
+
+    // The always-mounted RecentQuestionNavigator owns the workspace switch
+    // (it also works on the landing page, where this sidebar is not mounted).
+    // Here we only reveal the sessions tab so the selection is visible.
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent).detail || {};
+            if (!detail.sessionId) return;
+            setActiveTab('sessions');
+        };
+        window.addEventListener('yunji:open-history', handler);
+        return () => window.removeEventListener('yunji:open-history', handler);
+    }, [setActiveTab]);
 
     const handleDeleteSession = useCallback(async (sessionId: string, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -2187,10 +2262,24 @@ const DataSourceSidebarPanel: React.FC<{
                 <Box
                     sx={{ ...panelHeaderSx, borderBottomColor: sidebarEdge.border }}
                 >
-                    <Typography sx={{ fontSize: textVar.md, fontWeight: 600, color: 'text.primary' }}>
+                    <Typography sx={{ fontSize: textVar.sm, fontWeight: 500, color: 'text.secondary' }}>
                         {t('sidebar.sessions', { defaultValue: 'Sessions' })}
                     </Typography>
                     <Box sx={{ flex: 1 }} />
+                    <Tooltip title="搜索会话 (⌘K)" placement="bottom">
+                        <Typography
+                            onClick={() => {
+                                setSessionSearchOpen(true);
+                                window.setTimeout(() => sessionSearchRef.current?.focus(), 0);
+                            }}
+                            sx={{
+                                fontSize: textVar.xxs, color: 'text.disabled', cursor: 'pointer',
+                                mr: 0.5, userSelect: 'none', '&:hover': { color: 'primary.main' },
+                            }}
+                        >
+                            ⌘K
+                        </Typography>
+                    </Tooltip>
                     <Tooltip title={t('sidebar.newSession', { defaultValue: 'New session' })} placement="bottom">
                         <IconButton
                             size="small"
@@ -2265,15 +2354,36 @@ const DataSourceSidebarPanel: React.FC<{
                         </IconButton>
                     </Tooltip>
                 </Box>
-            <ScrollFadeContainer sx={{ overflowX: 'hidden', overscrollBehavior: 'contain' }} resetKey={sessions.length}>
-                {sessions.length === 0 ? (
+            {sessionSearchOpen && (
+                <Box sx={{ px: 1.5, py: 0.5, borderBottom: `1px solid ${sidebarEdge.border}` }}>
+                    <TextField
+                        inputRef={sessionSearchRef}
+                        fullWidth
+                        variant="standard"
+                        placeholder="搜索会话"
+                        value={sessionQuery}
+                        onChange={(e) => setSessionQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Escape') { setSessionSearchOpen(false); setSessionQuery(''); }
+                        }}
+                        slotProps={{ input: { sx: { fontSize: textVar.sm } } }}
+                    />
+                </Box>
+            )}
+            <ScrollFadeContainer sx={{ overflowX: 'hidden', overscrollBehavior: 'contain' }} resetKey={`${sessions.length}-${sessionQuery}`}>
+                {groupedSessions.length === 0 ? (
                     <Box sx={{ px: 2, py: 3, textAlign: 'center' }}>
                         <Typography sx={{ fontSize: textVar.sm, color: 'text.disabled', fontStyle: 'italic' }}>
-                            {t('sidebar.noSessions', { defaultValue: 'No saved sessions' })}
+                            {sessionQuery ? '无匹配会话' : t('sidebar.noSessions', { defaultValue: 'No saved sessions' })}
                         </Typography>
                     </Box>
                 ) : (
-                    sortedSessions.map((s) => {
+                    groupedSessions.map((group) => (
+                        <React.Fragment key={group.label}>
+                        <Typography sx={{ fontSize: textVar.xxs, color: 'text.disabled', px: 1.5, pt: 1.25, pb: 0.25, userSelect: 'none' }}>
+                            {group.label}
+                        </Typography>
+                        {group.items.map((s) => {
                         const isRenaming = renamingSession === s.id;
                         return (
                         <Tooltip
@@ -2287,6 +2397,7 @@ const DataSourceSidebarPanel: React.FC<{
                             placement="right"
                             enterDelay={400}
                         >
+                        <Box sx={{ position: 'relative', mx: 0.75 }}>
                         <Box
                             onClick={() => { if (!isRenaming && activeWorkspace?.id !== s.id) handleOpenSession(s.id, s.display_name); }}
                             sx={{
@@ -2294,11 +2405,10 @@ const DataSourceSidebarPanel: React.FC<{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 0.75,
-                                mx: 0.75,
                                 px: 0.75,
                                 py: 0.5,
                                 borderRadius: 0.75,
-                                backgroundColor: 'transparent',
+                                backgroundColor: activeWorkspace?.id === s.id ? 'action.selected' : 'transparent',
                                 cursor: isRenaming ? 'default' : (activeWorkspace?.id === s.id ? 'default' : 'pointer'),
                                 '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.045)' },
                                 '&:hover .row-actions': { display: 'flex' },
@@ -2307,7 +2417,10 @@ const DataSourceSidebarPanel: React.FC<{
                             }}
                         >
                             {activeWorkspace?.id === s.id && (
-                                <Box sx={{ width: 5, height: 5, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
+                                <Box sx={{
+                                    position: 'absolute', left: 0, top: 6, bottom: 6,
+                                    width: 2, borderRadius: '1px', bgcolor: 'primary.main',
+                                }} />
                             )}
                             {isRenaming ? (
                                 <TextField
@@ -2335,8 +2448,9 @@ const DataSourceSidebarPanel: React.FC<{
                                 />
                             ) : (
                                 <Typography noWrap sx={{
-                                    fontSize: textVar.sm, flex: 1, fontWeight: 500,
-                                    color: activeWorkspace?.id === s.id ? 'primary.main' : 'text.primary',
+                                    fontSize: textVar.sm, flex: 1,
+                                    fontWeight: activeWorkspace?.id === s.id ? 500 : 400,
+                                    color: activeWorkspace?.id === s.id ? 'text.primary' : 'text.secondary',
                                 }}>
                                     {s.display_name}
                                 </Typography>
@@ -2392,6 +2506,15 @@ const DataSourceSidebarPanel: React.FC<{
                                             <DownloadIcon sx={{ fontSize: iconVar.sm }} />
                                         </IconButton>
                                     </Tooltip>
+                                    <Tooltip title={t('sidebar.jumpToReport', { defaultValue: '跳转报告' })}>
+                                        <IconButton
+                                            size="small"
+                                            onClick={(e) => { void handleJumpToReport(s.id, e); }}
+                                            sx={{ p: 0.25, color: 'text.disabled', '&:hover': { color: 'primary.main' } }}
+                                        >
+                                            <ArticleOutlinedIcon sx={{ fontSize: iconVar.sm }} />
+                                        </IconButton>
+                                    </Tooltip>
                                     <IconButton
                                         size="small"
                                         onClick={(e) => handleDeleteSession(s.id, e)}
@@ -2402,9 +2525,24 @@ const DataSourceSidebarPanel: React.FC<{
                                 </Box>
                             )}
                         </Box>
+                        {activeWorkspace?.id === s.id && (
+                            <Typography sx={{
+                                fontSize: textVar.xxs, color: 'text.disabled',
+                                pl: 1.25, pr: 0.75, pb: 0.5, userSelect: 'none',
+                            }}>
+                                {[
+                                    s.table_count != null ? `${s.table_count} 表` : null,
+                                    s.chart_count != null && s.chart_count > 0 ? `${s.chart_count} 图` : null,
+                                    formatCompactTime(s.saved_at || s.created_at) || null,
+                                ].filter(Boolean).join(' · ')}
+                            </Typography>
+                        )}
+                        </Box>
                         </Tooltip>
                         );
-                    })
+                    })}
+                        </React.Fragment>
+                    ))
                 )}
             </ScrollFadeContainer>
             </Box>

@@ -30,6 +30,7 @@ import { streamRequest, apiRequest } from '../app/apiClient';
 import { getErrorMessage } from '../app/errorCodes';
 import { Chart, ClarificationResponse, DictTable, FieldItem, createDictTable, InteractionEntry, computeInsightKey, TextTurn, TableSemanticsInfo, ROOTLESS_THREAD_ID } from "../components/ComponentType";
 import { normalizeClarifyEvent, formatClarificationResponses } from '../app/clarification';
+import { recordRecentQuestion } from './RecentQuestions';
 import { parseDataOperation } from '../dataOperations/models';
 import { buildDictTableFromWorkspace } from '../app/tableThunks';
 import { toAnalystTableRef, workspaceTableIdOf } from '../app/tableResolution';
@@ -240,7 +241,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
     // (pandas) or hand off to data loading — instead of inlining text (which
     // breaks on binary/Excel and large files). `scratchPath` is the returned
     // `scratch/<name>_<hash>.<ext>`.
-    const [attachedFiles, setAttachedFiles] = useState<{ name: string; scratchPath: string }[]>([]);
+    const [attachedFiles, setAttachedFiles] = useState<{ name: string; scratchPath: string; extraction?: { status: string; pages?: number; chunks?: number } }[]>([]);
     // Markdown of an explanation the user clicked in the data thread to re-open
     // in the read-only ExplanationPanel popup. Set via the `df-view-explanation`
     // window event (see below); kept local to avoid growing the redux slice.
@@ -464,7 +465,11 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                 apiRequest(getUrls().SCRATCH_UPLOAD_URL, { method: 'POST', body: formData })
                     .then(({ data }) => {
                         const scratchPath = (data as any)?.path || `scratch/${file.name}`;
-                        setAttachedFiles(prev => [...prev, { name: file.name, scratchPath }]);
+                        // The host parses attachments into a page-aware text index
+                        // at upload time; surface that status on the chip so users
+                        // know large PDFs are ready to be queried directly.
+                        const extraction = (data as any)?.extraction;
+                        setAttachedFiles(prev => [...prev, { name: file.name, scratchPath, extraction }]);
                     })
                     .catch(err => {
                         console.error('Scratch upload failed:', err);
@@ -893,6 +898,10 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
 
         const messageBody = JSON.stringify(requestBody);
 
+        // Feed the lightweight "recent questions" flyout. Best-effort and
+        // side-effect free: it never touches the analyst request or redux state.
+        try { recordRecentQuestion(agentPrompt); } catch { /* best-effort */ }
+
         const controller = new AbortController();
         agentAbortRef.current = controller;
         let timedOut = false;
@@ -1256,8 +1265,14 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                     }
                 }
                 if (isError && result.error) {
-                    const errPreview = String(result.error).split('\n').pop()?.trim() || String(result.error).slice(0, 120);
-                    thinkingSteps.push('⚠ ' + errPreview);
+                    const rawErr = String(result.error);
+                    const errPreview = rawErr.split('\n').pop()?.trim() || rawErr.slice(0, 120);
+                    // Surface sandbox guard-rail errors as actionable Chinese/English
+                    // hints instead of raw "Error: OSError - file write forbidden".
+                    const friendlyErr = /file write forbidden/i.test(errPreview)
+                        ? t('dataThread.sandboxWriteForbidden')
+                        : errPreview;
+                    thinkingSteps.push('⚠ ' + friendlyErr);
                 }
                 if (currentDraftId) {
                     dispatch(dfActions.updateDraftRunningPlan({ draftId: currentDraftId, plan: thinkingSteps.join(STEP_SEP) }));
@@ -1538,9 +1553,16 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
             // ── completion: final summary ──
             if (result.type === "completion") {
                 const rawSummary = result.content?.summary || "";
-                const summary = result.status === "max_iterations"
+                let summary = result.status === "max_iterations"
                     ? translateBackend(rawSummary, result.content?.summary_code) || t('chartRec.maxIterationsReached')
                     : rawSummary;
+                // The backend can end a run with an empty final text (e.g. the
+                // agent used up its 12 inspection rounds without committing an
+                // action). Without a fallback the run leaves only the tool-timeline
+                // and a spinner, i.e. "no conversation content at all".
+                if (!summary && result.status && result.status !== "success") {
+                    summary = t('chartRec.toolRoundsExhausted');
+                }
                 // Finalize any report streamed during this run. A report is an
                 // artifact that OWNS its closing summary: it anchors to the
                 // newest table created this run, or falls back to the focused
@@ -2244,6 +2266,12 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                             size="small"
                             icon={<InsertDriveFileOutlinedIcon sx={{ fontSize: iconVar.sm }} />}
                             label={file.name}
+                            title={(file.extraction?.status === 'ok' || file.extraction?.status === 'cached')
+                                ? t('chartRec.attachmentIndexed', {
+                                    chunks: file.extraction.chunks ?? 0,
+                                    defaultValue: `附件已解析（${file.extraction?.chunks ?? 0} 段文本），可直接针对内容提问`,
+                                })
+                                : undefined}
                             onDelete={() => setAttachedFiles(prev => prev.filter((_, i) => i !== idx))}
                             sx={{
                                 height: 20,

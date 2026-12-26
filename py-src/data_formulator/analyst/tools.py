@@ -48,6 +48,36 @@ EXECUTE_PYTHON_SCRIPT_TOOL: dict[str, Any] = {
     },
 }
 
+SEARCH_ATTACHED_DOCUMENTS_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "search_attached_documents",
+        "description": (
+            "Search the user's attached documents (PDF, Word, Excel, text, ...) "
+            "for passages relevant to a query. Attachments were already parsed "
+            "into plain text by the host, so use this INSTEAD of writing your own "
+            "PDF/document parsing code — parsing code must never write files in "
+            "the read-only sandbox. Returns the most relevant passages with file "
+            "and page citations; call it again with different keywords if needed."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Keywords or a short natural-language question describing what to find.",
+                },
+                "top_k": {
+                    "type": "integer",
+                    "description": "Number of passages to return (1-12, default 6).",
+                },
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+
 INSPECT_SOURCE_DATA_TOOL: dict[str, Any] = {
     "type": "function",
     "function": {
@@ -146,6 +176,7 @@ def build_tools(
 __all__ = [
     "EXECUTE_PYTHON_SCRIPT_TOOL",
     "INSPECT_SOURCE_DATA_TOOL",
+    "SEARCH_ATTACHED_DOCUMENTS_TOOL",
     "build_load_skill_tool",
     "build_tools",
 ]

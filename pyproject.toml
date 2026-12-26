@@ -43,6 +43,11 @@ dependencies = [
     "xlrd",
     "openpyxl>=3.1.0",
     "lxml", # pandas.read_html web table extraction
+    # Host-side attachment text extraction (pure Python / cross-platform).
+    # Keeps large PDF/Office documents out of the read-only analyst sandbox.
+    "pypdf>=5.0.0",
+    "python-docx>=1.1.0",
+    "python-pptx>=1.0.0",
     "yfinance",
     # Data-loader deps (all included by default; try/except keeps things safe)
     "pymongo", # mongodb

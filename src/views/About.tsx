@@ -1,14 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { Box, Typography, Button, useTheme, alpha, Divider } from "@mui/material";
+import { Box, Typography, Button, useTheme, alpha } from "@mui/material";
 import { borderColor, radius } from '../app/tokens';
 import { textVar } from '../app/layout';
 import React, { FC } from "react";
-import GridViewIcon from '@mui/icons-material/GridView';
-import GitHubIcon from '@mui/icons-material/GitHub';
-import YouTubeIcon from '@mui/icons-material/YouTube';
-import { AgentIcon as PrecisionManufacturingIcon } from '../icons';
 
 import { toolName } from "../app/App";
 import { useSelector } from "react-redux";
@@ -31,60 +27,35 @@ export const About: FC<{}> = function About({ }) {
         {
             title: t('about.feature1Title'),
             description: t('about.feature1Description'),
-            media: "/feature-extract-data.mp4",
-            mediaType: "video"
+            media: "/yunji-feature-1.svg",
+            mediaType: "image"
         },
         {
             title: t('about.feature2Title'),
             description: t('about.feature2Description'),
-            media: "/feature-agent-mode.mp4",
-            mediaType: "video"
+            media: "/yunji-feature-2.svg",
+            mediaType: "image"
         },
         {
             title: t('about.feature3Title'),
             description: t('about.feature3Description'),
-            media: "/feature-interactive-control.mp4",
-            mediaType: "video"
+            media: "/yunji-feature-3.svg",
+            mediaType: "image"
         },
         {
             title: t('about.feature4Title'),
             description: t('about.feature4Description'),
-            media: "/feature-generate-report.mp4",
-            mediaType: "video"
+            media: "/yunji-feature-4.svg",
+            mediaType: "image"
         }
     ];
 
     let actionButtons = (
         <Box component="nav" aria-label="Primary actions" sx={{ display: 'flex', justifyContent: 'center', gap: 1.5, mb: 4, flexWrap: 'wrap' }}>
-            <Button size="large" variant="outlined" color="primary" 
-                sx={{ textTransform: 'none' }}
-                startIcon={<Box component="img" sx={{ width: 20, height: 20 }} alt="" aria-hidden="true" src="/pip-logo.svg" />}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t('about.installViaPipAria')}
-                href="https://pypi.org/project/data-formulator/"
-            >{t('about.installLocally')}</Button>
-            <Button size="large" variant="contained" color="primary" 
-                sx={{ textTransform: 'none' }}
-                startIcon={<GridViewIcon aria-hidden="true" />}
+            <Button size="large" variant="contained" color="primary"
+                sx={{ textTransform: 'none', px: 4 }}
                 href="/app"
-            >{t('about.tryOnlineDemo')}</Button>
-            <Button size="large" variant="outlined" color="primary" 
-                sx={{ textTransform: 'none' }}
-                startIcon={<YouTubeIcon sx={{ color: '#FF0000' }} aria-hidden="true" />}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t('about.watchVideoAria')}
-                href="https://www.youtube.com/watch?v=GfTE2FLyMrs"
-            >{t('about.video')}</Button>
-            <Button size="large" variant="outlined" color="primary" 
-                sx={{ textTransform: 'none' }}
-                startIcon={<GitHubIcon aria-hidden="true" />}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t('about.viewGithubAria')}
-                href="https://github.com/microsoft/data-formulator"
-            >{t('about.github')}</Button>
+            >{t('about.startExploration')}</Button>
         </Box>
     );
 
@@ -107,8 +78,9 @@ export const About: FC<{}> = function About({ }) {
         >
             <Box sx={{margin:'auto', py: 4, display: "flex", flexDirection: "column", textAlign: "center", maxWidth: 1000, width: '100%', px: 3}}>
                 {/* Header with title */}
-                <Box component="header" sx={{display: 'flex', flexDirection: 'column', mx: 'auto', mt: 2}}>
-                    <Typography component="h1" fontSize={84} sx={{letterSpacing: '0.05em'}}>{toolName}</Typography> 
+                <Box component="header" sx={{display: 'flex', flexDirection: 'column', alignItems: 'center', mx: 'auto', mt: 2}}>
+                    <Box component="img" src="/data-formulator-logo-128.png" alt="云集" sx={{ width: 88, height: 88, objectFit: 'contain', mb: 1 }} />
+                    <Typography component="h1" fontSize={56} sx={{letterSpacing: '0.08em', fontWeight: 600}}>{toolName}</Typography>
                     <Typography component="p" sx={{ 
                         fontSize: 24, color: theme.palette.text.secondary, 
                         textAlign: 'center', mb: 4}}>
@@ -227,27 +199,9 @@ export const About: FC<{}> = function About({ }) {
                     backgroundColor: 'rgba(255, 255, 255, 0.89)',
                     alignItems: 'center', justifyContent: 'center' }}
             >
-                <Button size="small" color="inherit" 
-                        sx={{ textTransform: 'none' }} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        aria-label={t('footer.privacyCookiesAria')}
-                        href="https://www.microsoft.com/en-us/privacy/privacystatement">{t('footer.privacyCookies')}</Button>
-                <Divider orientation="vertical" variant="middle" flexItem sx={{ mx: 1 }} aria-hidden="true" />
-                <Button size="small" color="inherit" 
-                        sx={{ textTransform: 'none' }} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        aria-label={t('footer.termsOfUseAria')}
-                        href="https://www.microsoft.com/en-us/legal/intellectualproperty/copyright">{t('footer.termsOfUse')}</Button>
-                <Divider orientation="vertical" variant="middle" flexItem sx={{ mx: 1 }} aria-hidden="true" />
-                <Button size="small" color="inherit" 
-                        sx={{ textTransform: 'none' }} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        aria-label={t('footer.contactUsAria')}
-                        href="https://github.com/microsoft/data-formulator/issues">{t('footer.contactUs')}</Button>
-                <Typography component="span" sx={{ fontSize: textVar.sm, ml: 1 }}>© {new Date().getFullYear()}</Typography>
+                <Typography component="span" sx={{ fontSize: textVar.sm }}>
+                    © {new Date().getFullYear()} 喜珊互联 · 云集
+                </Typography>
             </Box>
         </Box>)
 }

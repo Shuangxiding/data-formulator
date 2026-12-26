@@ -1011,9 +1011,22 @@ def scratch_upload():
         raise AppError(ErrorCode.VALIDATION_ERROR, "Invalid filename")
     dest.write_bytes(raw)
 
+    # Parse attachments on the host side, where writing is allowed. The analyst
+    # sandbox is read-only; without this the model tries to hand-parse PDFs and
+    # burns its 12 inspection rounds without ever producing an answer.
+    extraction: dict[str, Any] = {"status": "not_needed"}
+    try:
+        from data_formulator.documents import ensure_extraction, is_extractable
+        if is_extractable(final_name):
+            extraction = ensure_extraction(scratch_jail.root, final_name)
+    except Exception as exc:
+        logger.warning("attachment extraction failed for %s: %s", final_name, exc)
+        extraction = {"status": "error", "reason": str(exc)[:300]}
+
     return json_ok({
         "path": f"scratch/{final_name}",
         "url": f"/api/workspace/scratch/{final_name}",
+        "extraction": extraction,
     })
 
 

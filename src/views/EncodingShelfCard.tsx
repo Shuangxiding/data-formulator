@@ -272,7 +272,7 @@ export const TriggerCard: FC<{
             py: 0.5,
             px: 1,
             borderRadius: radius.sm,
-            backgroundColor: triggerPalette.bgcolor,
+            backgroundColor: theme.palette.action.hover,
             border: `1px solid ${borderColor.component}`,
             ...(highlighted ? { borderLeft: `2px solid ${triggerPalette.main}` } : {}),
             '& .MuiChip-label': { px: 0.5, fontSize: "10px"},

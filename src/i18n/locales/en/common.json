@@ -1,6 +1,23 @@
 {
+  "recentQuestions": {
+    "title": "Recent questions",
+    "empty": "No recent questions",
+    "remove": "Remove from history"
+  },
+  "threadView": {
+    "fallbackTitle": "Yunji",
+    "collapseSources": "Hide data sources",
+    "expandSources": "Show data sources",
+    "noSources": "No data sources",
+    "metaTable_one": "{{count}} table",
+    "metaTable_other": "{{count}} tables",
+    "metaChart_one": "{{count}} chart",
+    "metaChart_other": "{{count}} charts",
+    "metaReport_one": "{{count}} report",
+    "metaReport_other": "{{count}} reports"
+  },
   "app": {
-    "name": "Data Formulator",
+    "name": "Yunji",
     "loading": "Loading...",
     "save": "Save",
     "cancel": "Cancel",
@@ -46,7 +63,7 @@
     "app": "App",
     "data": "Data",
     "moreOptions": "More options",
-    "microsoftResearch": "Microsoft Research"
+    "microsoftResearch": "YUNJI · XISHAN"
   },
   "logs": {
     "title": "Backend Log",
@@ -123,13 +140,13 @@
     "maxStretchFactorHint": "How much charts can grow beyond the base size (1.0 = no stretch, 2.0 = up to 2×)."
   },
   "landing": {
-    "tagline": "Explore data with visualizations, powered by AI agents.",
-    "demos": "Demos",
-    "demoBannerBody": "This is a demo site! Try the examples below or upload files. To work with large datasets, connect to databases, link local folders, create persisted analysis sessions, use custom models, and manage users, check the ",
-    "demoBannerCta": "installation guide",
+    "tagline": "Explore in-hospital data with visualizations, powered by AI.",
+    "demos": "In-hospital Sample Datasets",
+    "demoBannerBody": "In-hospital edition: try the de-identified samples below, or upload a local file to start.",
+    "demoBannerCta": "Contact the IT department for support",
     "demoBannerSuffix": ".",
     "firstSelectModelPrefix": "First, let's",
-    "modelTip": "Models with strong coding and multimodal capabilities provide best experience with Data Formulator."
+    "modelTip": "Models with strong coding and multimodal capabilities provide best experience with Yunji."
   },
   "about": {
     "startExploration": "Start Exploration",
@@ -148,8 +165,8 @@
     "feature4Description": "Save and persist your work across sessions. Inspect the data, formulas, and code behind every chart, and create reports to share what you found.",
     "videoDemoAria": "Video demonstration: {{title}}",
     "dataHandling": "Data handling:",
-    "dataHandlingText": "Data stored in browser only • Local install runs Python locally; online demo processes server-side (not stored) • LLM receives small samples with prompts",
-    "researchPrototype": "Research Prototype from Microsoft Research",
+    "dataHandlingText": "Data stays in the local workspace • Analysis runs on this machine • The model only receives small samples with prompts",
+    "researchPrototype": "In-hospital Data Intelligence Platform · Yunji",
     "installViaPipAria": "Install Locally via pip (opens in new tab)",
     "watchVideoAria": "Watch Video on YouTube (opens in new tab)",
     "viewGithubAria": "View on GitHub (opens in new tab)"
@@ -174,7 +191,7 @@
   "refresh": {
     "titleForTable": "Refresh Data for \"{{table}}\"",
     "description": "Upload new data to replace the current table content. Required columns:",
-    "installLocallyForUpload": "Install Data Formulator locally to enable file upload.",
+    "installLocallyForUpload": "Install Yunji locally to enable file upload.",
     "urlPlaceholder": "Load a CSV, TSV, or JSON file from a URL, e.g. https://example.com/data.json",
     "urlSuffixHelper": "URL should link to a .csv, .tsv, or .json file",
     "refreshData": "Refresh Data",
@@ -321,7 +338,7 @@
     "deletedUnusedViews": "Deleted {{count}} unreferenced derived views: {{views}}",
     "downloadDatabaseFailed": "Failed to download database file",
     "confirmDeleteUnusedViews": "Are you sure you want to delete the following unreferenced derived views?",
-    "confirmDeleteTableLoaded": "Are you sure you want to delete {{table}}? \n {{table}} is currently loaded into the data formulator and will be removed from the database.",
+    "confirmDeleteTableLoaded": "Are you sure you want to delete {{table}}? \n {{table}} is currently loaded into the Yunji and will be removed from the database.",
     "failedFetchLoaderTables": "Failed to fetch data loader tables: {{message}}",
     "failedFetchLoaderTablesServer": "Failed to fetch data loader tables, please check the server is running",
     "successImportTables": "Successfully imported {{count}} table(s)",
@@ -442,6 +459,7 @@
     "refreshData": "Refresh data",
     "autoRefreshTooltip": "Auto-refresh every {{interval}} - Click to change interval or stop watching",
     "threadIndex": "thread - {{index}}",
+    "threadExploration": "Analysis session",
     "continuedFromAbove": "continued",
     "continuesBelow": "continues",
     "textTurnEarlier": "{{count}} earlier reply",
@@ -454,6 +472,7 @@
     "workspace": "workspace",
     "thinking": "thinking...",
     "runningCode": "running code...",
+    "sandboxWriteForbidden": "The sandbox is read-only: inspection code cannot write files (e.g. export intermediates or save images). This step was skipped.",
     "creatingChart": "creating chart...",
     "inspectingData": "inspecting source data...",
     "inspectedData": "inspected source data",
@@ -481,7 +500,7 @@
     "waitingForClarification": "waiting for clarification...",
     "emptySessionTitle": "No data here yet",
     "emptySession": "Ask the agent below to load some. It will appear here when it is ready.",
-    "startingRun": "Working on your request\u2026",
+    "startingRun": "Working on your request…",
     "rename": "Rename",
     "refreshSettings": "Refresh settings",
     "replaceData": "Replace data",
@@ -489,7 +508,7 @@
     "metadataFor": "Metadata for {{table}}",
     "derivationSummary": "Derivation summary",
     "noMetadata": "No description available for this table.",
-    "rowsByColumns": "{{rows}}r \u00d7 {{cols}}c",
+    "rowsByColumns": "{{rows}}r × {{cols}}c",
     "chartAlt": "{{type}} chart",
     "streamSourceLabel": "stream",
     "sourceFile": "File",
@@ -521,10 +540,10 @@
     "serverError": "Server error while processing data: {{message}}",
     "pastedImageAlt": "Pasted image {{index}}",
     "uploadedImageAlt": "User uploaded image {{index}}",
-    "sampleExtractRepos": "Extract top repos from https://github.com/microsoft",
+    "sampleExtractRepos": "Extract monthly discharges by ward from the operations brief",
     "sampleExtractFromImage": "Extract data from this image",
-    "sampleExtractGrowth": "Extract growth data from text",
-    "sampleGenerateDataset": "Generate UK dynasty dataset",
+    "sampleExtractGrowth": "Extract outpatient volume changes by department from text",
+    "sampleGenerateDataset": "Generate a sample dataset of average length of stay by ward",
     "textOnlyModelWarning": "Current model may not support image input. We will continue with text-only analysis if needed."
   },
   "preview": {
@@ -620,7 +639,9 @@
     "threadExplorePrompt": "Explore interesting patterns and trends in this data",
     "explorationThreadDeriveDescription": "Derive from {{source}} with instruction: {{instruction}}",
     "explorationStepCodeComment": "# Exploration step {{step}}",
-    "maxIterationsReached": "Reached the maximum number of exploration steps."
+    "maxIterationsReached": "Reached the maximum number of exploration steps.",
+    "toolRoundsExhausted": "This run hit the inspection-round limit. The system has summarized what was gathered so far; narrow the question to a specific section / metric if you need a more detailed result.",
+    "attachmentIndexed": "Attachment parsed into {{chunks}} text passages — ask questions about its content directly"
   },
   "dataGrid": {
     "loading": "Loading ...",
@@ -678,7 +699,7 @@
     "breadcrumb": "breadcrumb"
   },
   "auth": {
-    "loginTitle": "Sign in to Data Formulator",
+    "loginTitle": "Sign in to Yunji",
     "loginSubtitle": "Connect your Superset account to access datasets, or continue as a guest.",
     "username": "Username",
     "password": "Password",
@@ -837,6 +858,8 @@
     "workingTitle": "Working on your report"
   },
   "sidebar": {
+    "jumpToReport": "Open report",
+    "noReportInSession": "This session has no report yet",
     "openDataSources": "Data Sources",
     "openUpload": "Upload data",
     "openDataConnectors": "Data connectors",

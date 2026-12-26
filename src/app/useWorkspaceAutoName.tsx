@@ -3,9 +3,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { DataFormulatorState, dfActions, dfSelectors } from './dfSlice';
-import { getUrls } from './utils';
-import { apiRequest } from './apiClient';
+import { DataFormulatorState, dfActions } from './dfSlice';
 import { updateWorkspaceMeta } from './workspaceService';
 import { AppDispatch } from './store';
 
@@ -13,22 +11,27 @@ export function isUntitledWorkspaceName(displayName: string | undefined): boolea
     return displayName === 'Untitled Session';
 }
 
+/** Truncate the first user question into a compact, single-line session title.
+ *  Zero cost: no LLM call (yizhu-yunji-session-ui-design-v0.1 §5.1 / §7). */
+function titleFromFirstQuery(query: string): string {
+    const cleaned = (query || '')
+        .replace(/[#*`>|[\]]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!cleaned) return '';
+    return cleaned.length > 24 ? `${cleaned.slice(0, 24)}…` : cleaned;
+}
+
 /**
- * Auto-names a workspace once it holds something worth naming — a loaded
- * table or a first exchange with the agent — if it still has its placeholder
- * name.
- *
- * Calls the LLM to generate a short display name based on
- * table names and the first user query (if any).
+ * Names a workspace from its first user question once it holds something worth
+ * naming, if it still has the placeholder name. Users can rename later via the
+ * session row's inline edit; this only supplies the initial, memorable title.
  */
 export function useWorkspaceAutoName() {
     const dispatch = useDispatch<AppDispatch>();
     const activeWorkspace = useSelector((state: DataFormulatorState) => state.activeWorkspace);
-    const tables = useSelector(dfSelectors.getAllTables);
     const draftNodes = useSelector((state: DataFormulatorState) => state.draftNodes);
     const textTurns = useSelector((state: DataFormulatorState) => state.textTurns);
-    const models = useSelector(dfSelectors.getAllModels);
-    const selectedModelId = useSelector((state: DataFormulatorState) => state.selectedModelId);
     const calledRef = useRef(false);
     const lastWsIdRef = useRef<string | null>(null);
 
@@ -39,59 +42,27 @@ export function useWorkspaceAutoName() {
             lastWsIdRef.current = activeWorkspace?.id ?? null;
         }
 
-        // Only auto-name once per workspace
+        // Only auto-name once per workspace, and only the placeholder name.
         if (calledRef.current) return;
-
-        // Need: an active workspace, a model, and enough substance to name.
-        // A session can be conversation-only, so a first exchange counts too.
         if (!activeWorkspace) return;
-        if (tables.length === 0 && textTurns.length === 0) return;
-        if (!selectedModelId) return;
-
-        // Only auto-name if the display name is still the placeholder
         if (!isUntitledWorkspaceName(activeWorkspace.displayName)) return;
 
-        const model = models.find(m => m.id === selectedModelId);
-        if (!model) return;
-
-        calledRef.current = true;
-
-        // Gather context
-        const tableNames = tables.map(t => t.displayId || t.id);
-        // The first user prompt, preferring turns: a draft is deleted when its
-        // run completes, so its interaction log may already be gone.
-        const firstTurnPrompt = [...textTurns]
+        // Prefer clarify turns: a draft is deleted when its run completes, so
+        // its interaction log may already be gone.
+        const turnPrompt = [...textTurns]
             .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
             .map(turn => turn.prompt)
             .find(prompt => !!prompt);
         const firstInteraction = draftNodes
             .flatMap(n => n.derive?.trigger?.interaction || [])
             .find(entry => entry.from === 'user' && (entry.role === 'prompt' || entry.role === 'instruction'));
-        const firstQuery = firstTurnPrompt || firstInteraction?.content || '';
+        const title = titleFromFirstQuery(turnPrompt || firstInteraction?.content || '');
+        // A session with data but no question yet keeps its placeholder name.
+        if (!title) return;
 
+        calledRef.current = true;
         const wsId = activeWorkspace.id;
-
-        (async () => {
-            try {
-                const { data } = await apiRequest<{ display_name: string }>(getUrls().WORKSPACE_NAME, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model: model,
-                        context: {
-                            tables: tableNames,
-                            userQuery: firstQuery,
-                        },
-                    }),
-                });
-                if (data.display_name) {
-                    dispatch(dfActions.setActiveWorkspace({ id: wsId, displayName: data.display_name }));
-                    updateWorkspaceMeta(wsId, data.display_name).catch(() => {});
-                }
-            } catch (e) {
-                // Best-effort: keep the timestamp name if auto-naming fails
-                console.warn('[auto-name] failed:', e);
-            }
-        })();
-    }, [activeWorkspace, tables.length, selectedModelId, draftNodes.length, textTurns.length]);
+        dispatch(dfActions.setActiveWorkspace({ id: wsId, displayName: title }));
+        updateWorkspaceMeta(wsId, title).catch(() => {});
+    }, [activeWorkspace, draftNodes, textTurns]);
 }

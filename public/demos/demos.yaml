@@ -1,30 +1,24 @@
-- id: stock-prices
-  title: Stock Prices
-  description: Stock prices for different companies
-  preview: /demos/screenshot-stock-price-live-thumbnail.webp
-  workspace: /demos/demo_stock-prices.zip
+- id: ward-los
+  title: 病区平均住院日
+  description: 4 个病区 12 个月的出院人次、平均住院日与床位使用率（脱敏样例）
+  preview: /demos/ward-los-thumb.svg
+  workspace: /demos/demo_ward-los.zip
   live: false
-- id: gas-prices
-  title: Gas Prices
-  description: Weekly gas prices across different grades and formulations
-  preview: /demos/gas_prices-thumbnail.webp
-  workspace: /demos/demo_gas-prices.zip
+- id: drg-performance
+  title: DRG 分组绩效
+  description: 各科室 DRG 组病例数、总权重、CMI 与平均费用（脱敏样例）
+  preview: /demos/drg-performance-thumb.svg
+  workspace: /demos/demo_drg-performance.zip
   live: false
-- id: global-energy
-  title: Global Energy
-  description: Global energy consumption and CO2 emissions data
-  preview: /demos/global_energy-thumbnail.webp
-  workspace: /demos/demo_global-energy.zip
+- id: outpatient-flow
+  title: 门诊量与复诊率
+  description: 科室月度门诊人次、复诊率与预约率趋势（脱敏样例）
+  preview: /demos/outpatient-flow-thumb.svg
+  workspace: /demos/demo_outpatient-flow.zip
   live: false
-- id: movies
-  title: Movies
-  description: Analyze movie performance, budgets, and ratings data
-  preview: /demos/movies-thumbnail.webp
-  workspace: /demos/demo_movies.zip
-  live: false
-- id: unemployment
-  title: Unemployment
-  description: Unemployment rates across different industries over time
-  preview: /demos/unemployment-thumbnail.webp
-  workspace: /demos/demo_unemployment.zip
+- id: quality-indicators
+  title: 医疗质量指标
+  description: 季度质量指标实际值、目标值与达标情况（脱敏样例）
+  preview: /demos/quality-indicators-thumb.svg
+  workspace: /demos/demo_quality-indicators.zip
   live: false

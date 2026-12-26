@@ -61,7 +61,13 @@ from data_formulator.analyst.skills import (
     ToolResult,
     build_registry,
 )
-from data_formulator.analyst.tools import build_tools
+from data_formulator.analyst.tools import SEARCH_ATTACHED_DOCUMENTS_TOOL, build_tools
+from data_formulator.documents import (
+    ensure_extractions,
+    extraction_summary,
+    is_extractable,
+)
+from data_formulator.documents.retrieval import index_summary, search_attachments
 
 logger = logging.getLogger(__name__)
 
@@ -396,6 +402,25 @@ class AnalystAgent:
         # (e.g. the report skill rebuilds [AVAILABLE CHARTS] + thread
         # context).
         self._loaded_skills = {_CORE_SKILL}
+
+        # Host-side attachment extraction. Uploads normally parse eagerly in
+        # the scratch/upload route; this is the lazy safety net for attachments
+        # that predate the capability (or were uploaded by an older client).
+        self._attachment_metas: list[dict[str, Any]] = []
+        self._attachment_index_ready = False
+        if scratch_files:
+            try:
+                names = [Path(str(p)).name for p in scratch_files]
+                self._attachment_metas = ensure_extractions(
+                    self.workspace.confined_scratch.root, names
+                )
+                summary = index_summary(self.workspace.confined_scratch.root)
+                self._attachment_index_ready = summary["chunks"] > 0
+                if self._attachment_index_ready:
+                    logger.info("[AnalystAgent] attachment index ready: %s", summary)
+            except Exception as exc:
+                logger.warning("[AnalystAgent] attachment extraction failed: %s", exc)
+
         self._run_payload = {
             "input_tables": input_tables,
             "charts": charts or [],
@@ -1298,23 +1323,59 @@ class AnalystAgent:
                 rules_text = "\n\n".join([f"### {r['title']}\n{r['body']}" for r in always_apply_rules])
                 user_content += f"[USER RULES - MUST FOLLOW]\n\n{rules_text}\n\n"
 
-        # Non-image attachments were uploaded to the workspace scratch/ folder
-        # (raw bytes). Surface them and the two natural uses: read as context
-        # for analysis, or bring into the workspace via data loading (which
-        # shares scratch/ access). Keep it neutral — the agent picks.
+        # Non-image attachments live in the workspace scratch/ folder. The host
+        # has ALREADY parsed them into plain UTF-8 text + a page-aware chunk
+        # index under scratch/.extracted/, so the model never needs to write a
+        # PDF/document parser inside the read-only sandbox.
         if scratch_files:
             file_list = "\n".join(f"- {p}" for p in scratch_files)
+            metas = getattr(self, "_attachment_metas", []) or []
+            has_index = getattr(self, "_attachment_index_ready", False)
             user_content += (
                 "[ATTACHED FILES]\n\n"
                 "The user attached file(s), saved in the workspace scratch/ "
                 "folder:\n"
                 f"{file_list}\n\n"
-                "Read them with execute_python_script "
-                "(e.g. pd.read_excel('scratch/<name>') or "
-                "pd.read_csv('scratch/<name>')) to use as temporary context for "
-                "your analysis. Only tables materialized by a supported data "
-                "operation become workspace inputs.\n\n"
             )
+            if metas:
+                user_content += "[ATTACHMENT EXTRACTION (done by the host)]\n\n"
+                user_content += extraction_summary(metas) + "\n\n"
+            if has_index:
+                user_content += (
+                    "USE `search_attached_documents(query)` to find the relevant "
+                    "passages. It returns ready-to-read text with file and page "
+                    "citations, and is the ONLY intended way to read large "
+                    "documents here. Call it a few times with different keywords "
+                    "if needed, then answer or take an action.\n\n"
+                    "STRICT RULES for attachments:\n"
+                    "1. NEVER write your own PDF/document parsing code "
+                    "(no zlib, ToUnicode/CMap handling, pdfminer/fitz tricks, "
+                    "or byte-level decoding). The host already did that.\n"
+                    "2. NEVER write files in `execute_python_script` "
+                    "(open(...,'w'), to_csv, to_excel, savefig, ...). The "
+                    "Python sandbox is READ-ONLY and every write is blocked "
+                    "with 'file write forbidden'. Do not retry a failed parse "
+                    "with file-writing variants.\n"
+                    "3. If you need the full text of a small document, read "
+                    "the already-extracted `scratch/.extracted/<name>/content.txt` "
+                    "with open(..., 'r', encoding='utf-8'); do not read the raw "
+                    "PDF bytes.\n"
+                    "4. If a search returns nothing relevant, say what you "
+                    "found and give the best partial answer — do not spend the "
+                    "remaining rounds retrying parsers.\n\n"
+                    "For tabular attachments you may still use "
+                    "`execute_python_script` with pd.read_excel/read_csv as "
+                    "temporary context. Only tables materialized by a supported "
+                    "data operation become workspace inputs.\n\n"
+                )
+            else:
+                user_content += (
+                    "No parsed text index is available for these attachments "
+                    "(they may be image-only scans or an unsupported format). "
+                    "Do NOT attempt manual parsing in the read-only sandbox; "
+                    "tell the user what is missing and answer from the workspace "
+                    "data instead.\n\n"
+                )
 
         user_content += f"[USER QUESTION]\n\n{user_question}"
 
@@ -1447,6 +1508,10 @@ class AnalystAgent:
         once the report skill is loaded). The model gathers with inspection tools
         and acts with at most one action per turn."""
         extra_tools = self.registry.tools_for(self._loaded_skills)
+        # Only advertise the attachment-search tool when a parsed index exists;
+        # otherwise the model would call a tool that has nothing to search.
+        if getattr(self, "_attachment_index_ready", False):
+            extra_tools = [*extra_tools, SEARCH_ATTACHED_DOCUMENTS_TOOL]
         action_tools = self.registry.action_tools_for(self._loaded_skills)
         return build_tools(
             self.registry.gated_skill_names(),
@@ -1597,7 +1662,12 @@ class AnalystAgent:
                     yield {
                         "type": "tool_start",
                         "tool": tool_name,
-                        "purpose": tool_args.get("purpose") if tool_name == "execute_python_script" else None,
+                        "purpose": (
+                            tool_args.get("purpose")
+                            if tool_name == "execute_python_script"
+                            else (f"检索附件：{str(tool_args.get('query', ''))[:60]}"
+                                  if tool_name == "search_attached_documents" else None)
+                        ),
                         "code": tool_args.get("code") if tool_name == "execute_python_script" else None,
                         "table_names": tool_args.get("table_names") if tool_name == "inspect_source_data" else None,
                         "skill": tool_args.get("name") if tool_name == "load_skill" else None,
@@ -1631,6 +1701,19 @@ class AnalystAgent:
                             "type": "tool_result",
                             "tool": tool_name,
                             "status": "ok",
+                            "stdout": tool_content,
+                        }
+                    elif tool_name == "search_attached_documents":
+                        result = search_attachments(
+                            self.workspace.confined_scratch.root,
+                            tool_args.get("query", ""),
+                            top_k=tool_args.get("top_k", 6),
+                        )
+                        tool_content = result.get("text", "")
+                        yield {
+                            "type": "tool_result",
+                            "tool": tool_name,
+                            "status": tool_status,
                             "stdout": tool_content,
                         }
                     elif tool_name == "load_skill":
@@ -1740,11 +1823,81 @@ class AnalystAgent:
             return
 
         # --- tool rounds exhausted ---
+        # Never emit an empty completion: a blank final_text leaves the UI with
+        # only a spinner and no conversation content. Ask the model (without
+        # tools, so this cannot consume another round) for a best-effort answer
+        # built from whatever inspection results were gathered.
         logger.warning("[AnalystAgent] Exceeded %d tool rounds without committing an action", max_tool_rounds)
         self._tool_loop_exit_reason = "tool_rounds_exhausted"
+        final_text = self._summarize_on_exhaustion(messages)
         yield {"type": "agent_action", "action_data": None, "reason": "tool_rounds_exhausted",
-               "llm_calls": llm_calls_in_cycle}
+               "final_text": final_text, "llm_calls": llm_calls_in_cycle}
         return
+
+    def _summarize_on_exhaustion(self, messages: list[dict]) -> str:
+        """Produce a substantive closing answer when the round budget is spent.
+
+        Rebuilds a *fresh*, provider-safe two-message conversation from the
+        inspection digest (no dangling `tool` / `tool_calls` pairs), so any
+        OpenAI-compatible endpoint handles it reliably.
+        """
+        digest: list[str] = []
+        for m in messages:
+            role = m.get("role")
+            content = m.get("content")
+            if isinstance(content, list):
+                content = " ".join(
+                    str(b.get("text", "")) for b in content if isinstance(b, dict)
+                )
+            if not content or role not in ("user", "assistant", "tool"):
+                continue
+            text = str(content).strip()
+            if not text:
+                continue
+            if role == "tool":
+                digest.append("[INSPECTION RESULT] " + text[:1800])
+            elif role == "user":
+                digest.append("[CONTEXT / USER] " + text[:2000])
+            else:
+                digest.append("[ASSISTANT] " + text[:600])
+        digest_text = "\n\n---\n\n".join(digest[-12:])[:18000]
+        prompt = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a careful data analyst. Your exploration budget ran "
+                    "out before you could produce a final artifact. Write a "
+                    "useful closing answer in the same language as the user's "
+                    "question: state what you actually found in the inspection "
+                    "results, answer the question as far as the evidence allows, "
+                    "and clearly name what remains unverified. Be concrete, cite "
+                    "file names / page numbers when present, and never claim you "
+                    "completed work you did not. Do not mention internal tool "
+                    "names, round limits or implementation details."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    "Here is the context and everything gathered so far:\n\n"
+                    + digest_text
+                    + "\n\nNow give your best closing answer."
+                ),
+            },
+        ]
+        try:
+            resp = self.client.get_completion(prompt)
+            text = (getattr(resp.choices[0].message, "content", None) or "").strip()
+            if text:
+                logger.info("[AnalystAgent] exhaustion wrap-up answer produced (%d chars)", len(text))
+                return text[:6000]
+        except Exception as exc:
+            logger.warning("[AnalystAgent] exhaustion wrap-up failed: %s", exc)
+        return (
+            "本轮探查已达到轮次上限，没有产出最终结果。我已整理目前能确认的信息，"
+            "建议把问题缩小到具体章节或指标后重新提问；若是表格型资料，"
+            "可先另存为 Excel/CSV 再上传，或直接基于工作区已有数据表继续分析。"
+        )
 
     def _commit_action(
         self,

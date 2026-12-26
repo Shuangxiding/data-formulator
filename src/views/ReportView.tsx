@@ -760,7 +760,7 @@ ${styles}
                                 resolveChartImage={(chartId) => cachedReportImages[chartId]}
                                 editable={isEditMode && !isGenerating}
                                 isGenerating={isGenerating}
-                                generatingPhase={currentReport?.generatingPhase}
+                                generatingPhase={isGenerating ? currentReport?.generatingPhase : undefined}
                                 inspectionSteps={currentReport?.inspectionSteps}
                                 reportId={currentReportId}
                                 onUpdate={(html) => {

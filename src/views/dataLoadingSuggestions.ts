@@ -47,7 +47,7 @@ export interface BuildSuggestionsArgs {
     requestAutoSend?: (payload: SuggestionPayload) => void;
 }
 
-const EXCEL_SAMPLE_NAME = 'climate-gas-indicator.xlsx';
+const EXCEL_SAMPLE_NAME = 'yunji-ward-los.xlsx';
 
 export function buildDataLoadingSuggestions(
     { t, setInput, setImages, setAttachments, ensureActiveWorkspace, requestAutoSend }: BuildSuggestionsArgs,
@@ -56,16 +56,16 @@ export function buildDataLoadingSuggestions(
     const kindExtract = t('upload.agentChatSuggestion.kind.extract', { defaultValue: 'extract' });
 
     const findLabel = t('upload.agentChatSuggestion.findCPI', {
-        defaultValue: 'Help me load consumer price index data',
+        defaultValue: '帮我加载 2026 年各病区月度运营数据',
     });
     const extractExcelLabel = t('upload.agentChatSuggestion.extractFromExcel', {
-        defaultValue: 'Extract data from an attached Excel file',
+        defaultValue: '从附件的 Excel 中提取出院人次数据',
     });
     const extractImageLabel = t('dataLoading.examples.extractFromImageExample', {
-        defaultValue: 'Extract revenue data from this image',
+        defaultValue: '从这张图片中提取各科室指标',
     });
     const extractTextLabel = t('dataLoading.examples.extractFromTextExample', {
-        defaultValue: 'Extract revenue growth data from this text: Business Highlights ...',
+        defaultValue: '从文本中提取各病区平均住院日变化：2026 年运营简报 ...',
     });
     const extractTextPrompt = t('dataLoading.examples.extractFromTextPrompt', {
         defaultValue: extractTextLabel,

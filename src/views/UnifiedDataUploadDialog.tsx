@@ -63,7 +63,6 @@ import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
 import CloudIcon from '@mui/icons-material/Cloud';
 import LanguageIcon from '@mui/icons-material/Language';
 import { useTranslation } from 'react-i18next';
-import { LocalInstallUpgradePanel } from './LocalInstallUpgradePanel';
 
 export type UploadTabType = 'menu' | 'upload' | 'paste' | 'url' | 'database' | 'extract' | 'local-folder' | 'add-connection' | `connector:${string}`;
 
@@ -1082,7 +1081,14 @@ const AddConnectionPanel: React.FC<{
     // loader picker with an upgrade panel so visitors learn what they get
     // by installing Data Formulator locally.
     if (disableConnectors) {
-        return <LocalInstallUpgradePanel />;
+        return (
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 1, p: 3 }}>
+                <Typography variant="body1" sx={{ fontWeight: 600 }}>云集 · 数据接入</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>
+                    当前为院内体验版，可直接上传本地文件或试用首页脱敏样例。如需接入数据库，请联系信息科开通。
+                </Typography>
+            </Box>
+        );
     }
 
     return (

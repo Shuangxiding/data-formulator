@@ -391,6 +391,20 @@ const initialState: DataFormulatorState = {
     starterQuestions: {},
     starterQuestionsStatus: {},
 }
+
+/**
+ * `generatedReports` is persisted wholesale, but generatingPhase and
+ * inspectionSteps are transient SSE-stream state. A stale `generatingPhase:
+ * 'writing'` on a *completed* report makes TiptapReportEditor defer
+ * `setContent` forever, so the report renders empty after any reload or
+ * view switch. Strip them whenever a persisted payload is applied.
+ */
+const sanitizeGeneratedReports = (reports: any): any[] =>
+    (Array.isArray(reports) ? reports : []).map((r: any) =>
+        r?.status === 'generating'
+            ? r
+            : { ...r, generatingPhase: undefined, inspectionSteps: undefined });
+
 /**
  * Non-memoized equivalent of `dfSelectors.getAllCharts` for use inside
  * reducers. Reducers receive an Immer draft `state`; passing a draft into
@@ -1042,7 +1056,7 @@ export const dataFormulatorSlice = createSlice({
                 dataLoadingChatMessages: saved.dataLoadingChatMessages || [],
                 dataLoadingChatPending: null,
                 analystChatPending: null,
-                generatedReports: saved.generatedReports || [],
+                generatedReports: sanitizeGeneratedReports(saved.generatedReports),
                 textTurns: saved.textTurns || [],
 
                 // Reset transient fields
@@ -2227,7 +2241,11 @@ export const dataFormulatorSlice = createSlice({
                 if (parentNodeId) report.parentNodeId = parentNodeId;
                 // Once real report text starts streaming, switch the indicator to
                 // the "writing" phase. When generation ends, clear transient state.
-                if (content) report.generatingPhase = 'writing';
+                // Only a LIVE generation may enter the writing phase: a late content
+                // update after completion (e.g. final HTML polish) must not re-arm
+                // the flag, otherwise it gets persisted and TiptapReportEditor
+                // suppresses setContent, leaving the report blank after a reload.
+                if (content && report.status === 'generating') report.generatingPhase = 'writing';
                 if (status === 'completed' || status === 'error') {
                     report.generatingPhase = undefined;
                     report.inspectionSteps = undefined;
@@ -2324,6 +2342,8 @@ export const dataFormulatorSlice = createSlice({
             incoming.sessionLoadingLabel = '';
             incoming.messages = [];
             incoming.displayedMessageIdx = -1;
+            // Clear stale report-generation flags replayed from localForage.
+            incoming.generatedReports = sanitizeGeneratedReports(incoming.generatedReports);
         })
         .addCase(fetchFieldSemanticType.fulfilled, (state, action) => {
             let data = action.payload;

@@ -270,7 +270,18 @@ export async function importWorkspace(
         method: 'POST',
         body: formData,
     });
-    return migrateState(data.state);
+    const state = migrateState(data.state);
+    // Example/demo sessions go through the import path rather than
+    // loadWorkspace, so hydrate the input-table preview cache here too.
+    // Without this the table card shows columns but zero rows until the
+    // user re-opens the workspace.
+    try {
+        const previews = await prepareInputTablePreviews(state, workspaceId);
+        replaceInputTablePreviews(previews);
+    } catch (error) {
+        console.warn('Failed to hydrate input table previews after import', error);
+    }
+    return state;
 }
 
 // ── Table operations ────────────────────────────────────────────────────

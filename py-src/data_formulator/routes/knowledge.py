@@ -42,6 +42,16 @@ def _require_json_field(data: dict, field: str) -> str:
     return value.strip()
 
 
+# Legacy 0.7.x front-end bundles still request the old "experiences" category.
+# 0.8 renamed it to "workflows"; map aliases here so cached clients keep working
+# instead of surfacing "加载知识失败".
+_LEGACY_CATEGORY_ALIASES = {"experiences": "workflows"}
+
+
+def _normalize_category(value: str) -> str:
+    return _LEGACY_CATEGORY_ALIASES.get(value, value)
+
+
 # ── limits ─────────────────────────────────────────────────────────────────
 
 
@@ -94,7 +104,7 @@ def data_memory_rewrite():
 @knowledge_bp.route("/list", methods=["POST"])
 def knowledge_list():
     data = request.get_json(silent=True) or {}
-    category = _require_json_field(data, "category")
+    category = _normalize_category(_require_json_field(data, "category"))
 
     if category not in VALID_CATEGORIES:
         raise AppError(
@@ -113,7 +123,7 @@ def knowledge_list():
 @knowledge_bp.route("/read", methods=["POST"])
 def knowledge_read():
     data = request.get_json(silent=True) or {}
-    category = _require_json_field(data, "category")
+    category = _normalize_category(_require_json_field(data, "category"))
     path = _require_json_field(data, "path")
 
     store = _get_store()
@@ -133,7 +143,7 @@ def knowledge_read():
 @knowledge_bp.route("/write", methods=["POST"])
 def knowledge_write():
     data = request.get_json(silent=True) or {}
-    category = _require_json_field(data, "category")
+    category = _normalize_category(_require_json_field(data, "category"))
     path = _require_json_field(data, "path")
     content = data.get("content", "")
     if not isinstance(content, str):
@@ -154,7 +164,7 @@ def knowledge_write():
 @knowledge_bp.route("/delete", methods=["POST"])
 def knowledge_delete():
     data = request.get_json(silent=True) or {}
-    category = _require_json_field(data, "category")
+    category = _normalize_category(_require_json_field(data, "category"))
     path = _require_json_field(data, "path")
 
     store = _get_store()
@@ -180,6 +190,7 @@ def knowledge_search():
     if categories is not None:
         if not isinstance(categories, list):
             raise AppError(ErrorCode.INVALID_REQUEST, "'categories' must be a list")
+        categories = [_normalize_category(c) if isinstance(c, str) else c for c in categories]
         invalid = set(categories) - VALID_CATEGORIES
         if invalid:
             raise AppError(

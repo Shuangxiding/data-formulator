@@ -147,6 +147,16 @@ export interface AppPalette {
 }
 
 export const palettes: Record<string, AppPalette> = {
+    /** 云集品牌色 — 取自喜珊互联 logo 的蓝绿无限符号 */
+    yunji: {
+        name: '云集',
+        primary:   { main: '#0b63ce' },
+        secondary: { main: '#12a594' },
+        derived:   { main: '#f0a02b' },
+        custom:    { main: '#0e7f9c' },
+        warning:   { main: '#c2410c' },
+    },
+
     /** Default Material UI inspired palette
      *  Primary/Custom: split-complementary pair (blue 215° ↔ orange 25°) */
     material: {
@@ -259,7 +269,7 @@ export const palettes: Record<string, AppPalette> = {
 } as const;
 
 /** Default palette key (used when no user preference is stored). */
-export const defaultPaletteKey: keyof typeof palettes = 'fluent';
+export const defaultPaletteKey: keyof typeof palettes = 'yunji';
 
 /** List of palette keys in display order */
 export const paletteKeys = Object.keys(palettes) as (keyof typeof palettes)[];

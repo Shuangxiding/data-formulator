@@ -350,8 +350,31 @@ _safety_checks()
 
 @app.route("/", defaults={"path": ""})
 def index_alt(path):
-    logger.info(app.static_folder)
-    return send_from_directory(app.static_folder, "index.html")
+    # Cache-bust the single-file frontend bundle after every rebuild. The
+    # desktop/iframe build serves a stable ``/DataFormulator.js`` URL, so a
+    # browser can keep serving a stale bundle even after the page is reloaded
+    # (the DSH iframe reloads index.html but never revalidates the JS).
+    index_path = os.path.join(app.static_folder, "index.html")
+    bundle_path = os.path.join(app.static_folder, "DataFormulator.js")
+    try:
+        version = str(int(os.path.getmtime(bundle_path)))
+        html = Path(index_path).read_text(encoding="utf-8")
+        html = html.replace(
+            'src="/DataFormulator.js"', f'src="/DataFormulator.js?v={version}"'
+        )
+        return app.response_class(html, mimetype="text/html")
+    except OSError:
+        return send_from_directory(app.static_folder, "index.html")
+
+
+@app.after_request
+def _static_revalidate(resp):
+    # ``no-cache`` still allows conditional caching (ETag / Last-Modified),
+    # but forces the browser to revalidate on every load so a rebuilt bundle
+    # is picked up immediately.
+    if request.path == "/" or request.path.endswith((".js", ".css")):
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return resp
 
 @app.route('/api/auth/info', methods=['GET'])
 def get_auth_info():

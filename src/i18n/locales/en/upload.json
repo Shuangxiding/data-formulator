@@ -79,7 +79,7 @@
     "loadDataIn": "Load data in",
     "browserLabel": "Browser",
     "browserTooltip": "Data stays in browser only (limited to {{limit}} rows)",
-    "installLocallyTooltip": "Install Data Formulator locally to unlock analysis for large datasets",
+    "installLocallyTooltip": "Install Yunji locally to unlock analysis for large datasets",
     "azureBlobTooltip": "Data stored in Azure Blob Storage (supports large tables)",
     "diskTooltip": "Data stored in workspace on disk (supports large tables)",
     "azureLabel": "Azure",

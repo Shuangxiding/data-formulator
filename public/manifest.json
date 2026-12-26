@@ -1,6 +1,6 @@
 {
-  "short_name": "Data Formulator",
-  "name": "Data Formulator",
+  "short_name": "云集",
+  "name": "云集 · 院内数据分析工作台",
   "icons": [
     {
       "src": "data-formulator-logo-128.png",
@@ -10,6 +10,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#000000",
+  "theme_color": "#0b63ce",
   "background_color": "#ffffff"
 }

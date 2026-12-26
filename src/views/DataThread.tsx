@@ -774,7 +774,9 @@ let SingleThreadGroupView: FC<{
         tables, chartElements, usedIntermediateTableIds,
         highlightedTableIds, focusedTableId, focusedChartId,
         parentTable, tableIdList, collapsed, dispatch,
-        primaryBgColor: theme.palette.primary.bgcolor,
+        // §5.4 container convergence: no blue-tinted card surfaces. Highlight
+        // is carried by the focus ring / border, not a coloured fill.
+        primaryBgColor: theme.palette.action.hover as string,
         t,
     };
 
@@ -1192,7 +1194,7 @@ let SingleThreadGroupView: FC<{
         const card = (
             <Card className={`data-thread-card ${isFocused ? 'selected-report-card' : ''}`} elevation={0}
                 sx={{
-                    width: '100%', backgroundColor: theme.palette.secondary.bgcolor,
+                    width: '100%', backgroundColor: theme.palette.action.hover,
                     ...ComponentBorderStyle,
                     ...(rowHL ? { borderLeft: '2px solid', borderLeftColor: 'secondary.main' } : {}),
                     borderRadius: '6px', cursor: 'pointer',
@@ -1289,6 +1291,17 @@ let SingleThreadGroupView: FC<{
                 { from: 'data-agent', to: 'user', role: turn.textKind, content: '' },
                 iconColor,
             );
+        // §5.2 minimal Q/A flow: small round avatars + a muted question block,
+        // answer as plain text. Classic timeline keeps the original typography.
+        const minimalView = (() => {
+            try { return localStorage.getItem('yunji.threadClassic') !== '1'; } catch { return true; }
+        })();
+        const avatarSx = {
+            width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            bgcolor: alpha(theme.palette.primary.main, 0.08),
+            color: theme.palette.primary.main,
+        } as const;
         const card = (
             <Card className={`data-thread-card ${isFocused ? 'selected-card' : ''}`} elevation={0}
                 sx={{
@@ -1302,8 +1315,24 @@ let SingleThreadGroupView: FC<{
                 }}
                 onClick={() => dispatch(dfActions.setFocused({ type: 'text', textId: turn.id }))}
             >
-                <Box sx={{ margin: '4px 8px 4px 6px', minWidth: 0 }}>
-                    {showPrompt && turn.prompt && (
+                <Box sx={{
+                    margin: '4px 8px 4px 6px', minWidth: 0,
+                    ...(minimalView ? { display: 'flex', flexDirection: 'column', gap: 0.5 } : {}),
+                }}>
+                    {showPrompt && turn.prompt && (minimalView ? (
+                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, minWidth: 0 }}>
+                            <Box sx={avatarSx}><ForumOutlinedIcon sx={{ fontSize: 13 }} /></Box>
+                            <Box sx={{
+                                px: 0.75, py: 0.25, borderRadius: '8px', minWidth: 0,
+                                bgcolor: theme.palette.action.hover,
+                                color: 'text.secondary', fontSize: textVar.xs,
+                                display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden', wordBreak: 'break-word',
+                            }}>
+                                {turn.prompt}
+                            </Box>
+                        </Box>
+                    ) : (
                         <Typography sx={{
                             fontSize: textVar.xs, color: 'text.secondary', fontStyle: 'italic', mb: '1px',
                             display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical',
@@ -1311,18 +1340,35 @@ let SingleThreadGroupView: FC<{
                         }}>
                             {turn.prompt}
                         </Typography>
+                    ))}
+                    {minimalView ? (
+                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, minWidth: 0 }}>
+                            <Box sx={avatarSx}><SmartToyOutlinedIcon sx={{ fontSize: 13 }} /></Box>
+                            <Typography sx={{
+                                fontSize: textVar.xs, minWidth: 0,
+                                // A still-unanswered question stays prominent — it's a
+                                // live ask; everything else recedes into history.
+                                color: awaitingAnswer ? 'text.primary' : 'text.secondary',
+                                lineHeight: 1.4, fontWeight: 500,
+                                display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden', wordBreak: 'break-word',
+                            }}>
+                                {preview}
+                            </Typography>
+                        </Box>
+                    ) : (
+                        <Typography sx={{
+                            fontSize: textVar.xs,
+                            // A still-unanswered question stays prominent — it's a
+                            // live ask; everything else recedes into history.
+                            color: awaitingAnswer ? 'text.primary' : 'text.secondary',
+                            lineHeight: 1.4, fontWeight: 500,
+                            display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden', wordBreak: 'break-word',
+                        }}>
+                            {preview}
+                        </Typography>
                     )}
-                    <Typography sx={{
-                        fontSize: textVar.xs,
-                        // A still-unanswered question stays prominent — it's a
-                        // live ask; everything else recedes into history.
-                        color: awaitingAnswer ? 'text.primary' : 'text.secondary',
-                        lineHeight: 1.4, fontWeight: 500,
-                        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden', wordBreak: 'break-word',
-                    }}>
-                        {preview}
-                    </Typography>
                 </Box>
                 {/* Delete floats over the top-right corner so it doesn't take
                     horizontal space from the text; a translucent bg + blur keeps
@@ -1666,20 +1712,33 @@ let SingleThreadGroupView: FC<{
     }
 
     // Timeline rendering helper
-    const TIMELINE_WIDTH = 14;
-    const TIMELINE_GAP = '4px'; // gap between timeline and card content
+    // ── Phase-2 minimal thread view (yizhu-yunji-session-ui-design-v0.1 §5.2) ──
+    // No spine, no per-step node icons: grouped whitespace + hairline separators
+    // instead. Kept behind a flag so the classic timeline can be restored with
+    // `localStorage.setItem('yunji.threadClassic','1')` if a layout regression
+    // ever shows up. Data flow, item construction and column budgeting stay
+    // untouched — this is a pure presentation-layer change.
+    const MINIMAL_THREAD_VIEW = (() => {
+        try { return localStorage.getItem('yunji.threadClassic') !== '1'; } catch { return true; }
+    })();
+    const TIMELINE_WIDTH = MINIMAL_THREAD_VIEW ? 0 : 14;
+    const TIMELINE_GAP = MINIMAL_THREAD_VIEW ? '0px' : '4px'; // gap between timeline and card content
     const DOT_SIZE = 6;
-    const CARD_PY = '6px'; // vertical padding for each timeline row
+    const CARD_PY = MINIMAL_THREAD_VIEW ? '10px' : '6px'; // vertical padding for each timeline row
     // Mirror the left timeline gutter on the right so cards sit visually
     // centred in their column instead of hugging the right edge.
-    const CARD_CONTENT_PR = `${TIMELINE_WIDTH}px`;
+    const CARD_CONTENT_PR = MINIMAL_THREAD_VIEW ? '4px' : `${TIMELINE_WIDTH}px`;
 
     // CSS `border-style: dashed` stretches dashes to fit each element's
     // height, so stacked segments end up with mismatched dash lengths.  A
     // fixed-size background pattern keeps every dash the same regardless of
     // the segment's height — the line reads as one continuous stroke even
     // when split across multiple boxes.
-    const DASH_COLOR = 'rgba(0,0,0,0.22)';
+    // Theme-derived hairline: a fixed rgba(0,0,0,...) disappears on a dark
+    // palette, so derive both the row separator and the classic dash from
+    // text.primary instead of hardcoding black.
+    const ROW_DIVIDER = alpha(theme.palette.text.primary, 0.055);
+    const DASH_COLOR = MINIMAL_THREAD_VIEW ? 'transparent' : alpha(theme.palette.text.primary, 0.10);
     const dashedLineSx = {
         width: '2px',
         backgroundImage: `linear-gradient(to bottom, ${DASH_COLOR} 50%, transparent 50%)`,
@@ -1801,12 +1860,14 @@ let SingleThreadGroupView: FC<{
         const isTable = item.type === 'table' || item.type === 'leaf-table' || item.type === 'used-table';
         const isChart = item.type === 'chart';
         const isMerge = item.type === 'merge';
-        const dashedColor = item.highlighted ? alpha(theme.palette.primary.main, 0.6) : 'rgba(0,0,0,0.1)';
+        const dashedColor = MINIMAL_THREAD_VIEW ? 'transparent'
+            : (item.highlighted ? alpha(theme.palette.primary.main, 0.35) : 'rgba(0,0,0,0.05)');
         const dashedWidth = '2px';
         const dashedStyle = 'solid';
         // Bottom connector uses unhighlighted style if next item isn't highlighted
         const bottomHighlighted = item.highlighted && nextHighlighted;
-        const bottomDashedColor = bottomHighlighted ? alpha(theme.palette.primary.main, 0.6) : 'rgba(0,0,0,0.1)';
+        const bottomDashedColor = MINIMAL_THREAD_VIEW ? 'transparent'
+            : (bottomHighlighted ? alpha(theme.palette.primary.main, 0.35) : 'rgba(0,0,0,0.05)');
         const bottomDashedWidth = '2px';
         const bottomDashedStyle = 'solid';
         // No dimming or background — rely on timeline color + card border for highlighting
@@ -1818,9 +1879,11 @@ let SingleThreadGroupView: FC<{
         // since it conveys meaningful lineage information.
         if (isMerge) {
             return (
-                <Box key={`timeline-row-${item.key}`} sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx }}>
+                <Box key={`timeline-row-${item.key}`} sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx,
+                    ...(MINIMAL_THREAD_VIEW && !isLast ? { borderBottom: `1px solid ${ROW_DIVIDER}` } : {}) }}>
                     <Box sx={{
                         width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible',
                         display: 'flex', flexDirection: 'column', alignItems: 'center',
                     }}>
                         <Box sx={{ width: 0, flex: '1 1 0', minHeight: 2, borderLeft: `${dashedWidth} ${dashedStyle} ${dashedColor}` }} />
@@ -1900,10 +1963,12 @@ let SingleThreadGroupView: FC<{
                     data-thread-item={item.key}
                     {...(item.isClarifying ? { 'data-clarifying': 'true' } : {})}
                     sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx,
+                    ...(MINIMAL_THREAD_VIEW && !isLast ? { borderBottom: `1px solid ${ROW_DIVIDER}` } : {}),
                     ...(clarifyClickHandler ? { cursor: 'pointer', '&:hover': { backgroundColor: 'rgba(0,0,0,0.02)' } } : {}),
                 }} onClick={clarifyClickHandler}>
                     <Box sx={{ 
-                        width: TIMELINE_WIDTH, flexShrink: 0, 
+                        width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible', 
                         display: 'flex', flexDirection: 'column', alignItems: 'center',
                     }}>
                         <Box sx={{ width: 0, flex: '1 1 0', minHeight: 2, borderLeft: `${dashedWidth} ${dashedStyle} ${dashedColor}` }} />
@@ -1924,9 +1989,11 @@ let SingleThreadGroupView: FC<{
         // Charts: chart-type icon on the timeline
         if (isChart) {
             return (
-                <Box key={`timeline-row-${item.key}`} data-thread-item={item.key} sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx }}>
+                <Box key={`timeline-row-${item.key}`} data-thread-item={item.key} sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx,
+                    ...(MINIMAL_THREAD_VIEW && !isLast ? { borderBottom: `1px solid ${ROW_DIVIDER}` } : {}) }}>
                     <Box sx={{
                         width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible',
                         display: 'flex', flexDirection: 'column', alignItems: 'center',
                     }}>
                         <Box sx={{ width: 0, flex: '1 1 0', borderLeft: `${dashedWidth} ${dashedStyle} ${dashedColor}` }} />
@@ -1947,16 +2014,19 @@ let SingleThreadGroupView: FC<{
         // Tables (primary nodes): settings icon on the timeline, more vertical spacing
         const tableForItem = item.tableId ? tableById.get(item.tableId) : undefined;
         return (
-            <Box key={`timeline-row-${item.key}`} data-thread-item={item.key} sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx }}>
+            <Box key={`timeline-row-${item.key}`} data-thread-item={item.key} sx={{ display: 'flex', flexDirection: 'row', position: 'relative', ...rowHighlightSx,
+                    ...(MINIMAL_THREAD_VIEW && !isLast ? { borderBottom: `1px solid ${ROW_DIVIDER}` } : {}) }}>
                 <Box sx={{ 
-                    width: TIMELINE_WIDTH, flexShrink: 0, 
+                    width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible', 
                     display: 'flex', flexDirection: 'column', alignItems: 'center',
                     position: 'relative',
                 }}>
                     {(index > 0 || !isSplitThread) && (() => {
                         // When connecting to the header (index 0, label visible), match the header's highlight state
                         const useHeader = index === 0 && !isSplitThread;
-                        const topColor = useHeader ? (headerHL ? alpha(theme.palette.primary.main, 0.6) : 'rgba(0,0,0,0.1)') : dashedColor;
+                        const topColor = MINIMAL_THREAD_VIEW ? 'transparent'
+                            : (useHeader ? (headerHL ? alpha(theme.palette.primary.main, 0.6) : 'rgba(0,0,0,0.1)') : dashedColor);
                         const topWidth = '2px';
                         const topStyle = 'solid';
                         return <Box sx={{ width: 0, flex: '1 1 0', minHeight: 6, borderLeft: `${topWidth} ${topStyle} ${topColor}` }} />;
@@ -2014,13 +2084,15 @@ let SingleThreadGroupView: FC<{
             {!isSplitThread && (() => {
                 const hlColor = theme.palette.primary.main;
                 const nhColor = 'rgba(0,0,0,0.35)';
-                const connColor = headerHL ? alpha(theme.palette.primary.main, 0.6) : 'rgba(0,0,0,0.1)';
+                const connColor = MINIMAL_THREAD_VIEW ? 'transparent'
+                    : (headerHL ? alpha(theme.palette.primary.main, 0.6) : 'rgba(0,0,0,0.1)');
                 const connWidth = '2px';
                 const connStyle = 'solid';
                 return (
                 <Box sx={{ display: 'flex', flexDirection: 'row' }}>
                     <Box sx={{ 
-                        width: TIMELINE_WIDTH, flexShrink: 0, 
+                        width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible', 
                         display: 'flex', flexDirection: 'column', alignItems: 'center',
                     }}>
                         <Box sx={{ flex: '1 1 0', minHeight: 6 }} />
@@ -2033,10 +2105,11 @@ let SingleThreadGroupView: FC<{
                         <Box sx={{ width: 0, flex: '1 1 0', minHeight: 10, borderLeft: `${connWidth} ${connStyle} ${connColor}` }} />
                     </Box>
                     <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', pl: 0.5, gap: 0.5 }}>
-                        <Typography sx={{ 
-                            fontSize: textVar.xs, fontWeight: 700, 
+                        <Typography noWrap sx={{
+                            fontSize: textVar.xs, fontWeight: 500,
                             textTransform: 'uppercase', letterSpacing: '0.02em',
-                            color: headerHL ? hlColor : 'rgba(0,0,0,0.55)', 
+                            color: headerHL ? hlColor : 'rgba(0,0,0,0.55)',
+                            minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
                         }}>
                             {threadLabel}
                         </Typography>
@@ -2055,6 +2128,7 @@ let SingleThreadGroupView: FC<{
                     <Box sx={{ display: 'flex', flexDirection: 'row' }}>
                         <Box sx={{
                             width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible',
                             display: 'flex', flexDirection: 'column', alignItems: 'center',
                         }}>
                             <Box sx={{ flex: '1 1 0', minHeight: 4 }} />
@@ -2078,6 +2152,7 @@ let SingleThreadGroupView: FC<{
                     <Box sx={{ display: 'flex', flexDirection: 'row' }}>
                         <Box sx={{
                             width: TIMELINE_WIDTH, flexShrink: 0,
+                        overflow: 'hidden', visibility: MINIMAL_THREAD_VIEW ? 'hidden' : 'visible',
                             display: 'flex', flexDirection: 'column', alignItems: 'center',
                         }}>
                             <Box sx={{ flex: '1 1 0', minHeight: 6, ...dashedLineSx }} />
@@ -2167,7 +2242,7 @@ const ChartThumbnail: FC<{
                         <img 
                             src={thumbnail} 
                             alt={t('dataThread.chartAlt', { type: chart.chartType })}
-                            style={{ display: 'block', maxWidth: 120, maxHeight: 100, objectFit: 'contain' }}
+                            style={{ display: 'block', maxWidth: 96, maxHeight: 72, objectFit: 'contain' }}
                         />
                     </Box>
                 </Box>
@@ -2731,6 +2806,25 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
 
     const theme = useTheme();
 
+    // Locate the thread row for a question picked in the recent-questions
+    // flyout. Matching on a short prefix of the prompt text is enough and
+    // avoids coupling the flyout to DataThread's internal timeline keys.
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const text = String((e as CustomEvent).detail?.text || '').trim();
+            if (!text) return;
+            const container = containerRef.current;
+            if (!container) return;
+            const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-thread-item]'));
+            if (rows.length === 0) return;
+            const needle = text.slice(0, 18);
+            const match = rows.find(r => (r.textContent || '').includes(needle)) || rows[rows.length - 1];
+            match?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+        window.addEventListener('yunji:focus-history', handler);
+        return () => window.removeEventListener('yunji:focus-history', handler);
+    }, []);
+
     // Keep the selected thread row centred-ish and in view: on click, and when
     // the viewport changes (chat box growing, a clarify panel opening, a pane
     // resize). Addressed by ROW, so the copy the user clicked is the one that
@@ -3030,7 +3124,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         allThreadEntries.push({
             key: 'rootless-thread',
             isRootless: true,
-            threadLabel: t('dataThread.threadIndex', { index: String(realThreadIdx) }),
+            threadLabel: t('dataThread.threadExploration', { defaultValue: '分析会话' }),
         });
     }
 
@@ -3087,7 +3181,8 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         allThreadEntries.push({
             key: `source-thread-${st.id}`,
             originTableId: st.id,
-            threadLabel: t('dataThread.threadIndex', { index: String(realThreadIdx) }),
+            // §5.5: use a human-readable table name instead of a system index.
+            threadLabel: st.displayId || st.id,
         });
     }
 
@@ -3106,7 +3201,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
             key: `thread-${lt.id}-${i}`,
             leafTable: lt,
             originTableId: originOfHead.get(lt.id),
-            threadLabel: isFirst ? t('dataThread.threadIndex', { index: String(realThreadIdx) }) : undefined,
+            threadLabel: isFirst ? (lt.displayId || lt.id) : undefined,
             isSplitThread: !isFirst,             // continuation → parent chip + header, no label
             hasContinuationBelow: !isLast,       // not the tail → "↓ continues below" footer
         });

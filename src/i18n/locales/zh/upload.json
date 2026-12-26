@@ -79,7 +79,7 @@
     "loadDataIn": "数据加载到",
     "browserLabel": "浏览器",
     "browserTooltip": "数据仅保存在浏览器中（限制 {{limit}} 行）",
-    "installLocallyTooltip": "本地安装 Data Formulator 以解锁大数据集分析",
+    "installLocallyTooltip": "本地安装 云集 以解锁大数据集分析",
     "azureBlobTooltip": "数据存储在 Azure Blob Storage（支持大表）",
     "diskTooltip": "数据存储在磁盘工作区（支持大表）",
     "azureLabel": "Azure",

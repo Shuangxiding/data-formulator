@@ -662,7 +662,8 @@ export const SourceTableShelf: FC<{
                     collapsed: false,
                     dispatch,
                     handleOpenTableMenu,
-                    primaryBgColor: theme.palette.primary.bgcolor,
+                    // §5.4: neutral surface, no blue-tinted container.
+                    primaryBgColor: theme.palette.action.hover as string,
                     t,
                     showOriginalName: true,
                 })}

@@ -1,6 +1,20 @@
 {
+  "recentQuestions": {
+    "title": "最近提问",
+    "empty": "暂无记录",
+    "remove": "从历史移除"
+  },
+  "threadView": {
+    "fallbackTitle": "云集",
+    "collapseSources": "折叠数据源",
+    "expandSources": "展开数据源",
+    "noSources": "暂无数据源",
+    "metaTable": "{{count}} 表",
+    "metaChart": "{{count}} 图",
+    "metaReport": "{{count}} 报告"
+  },
   "app": {
-    "name": "Data Formulator",
+    "name": "云集",
     "loading": "加载中...",
     "save": "保存",
     "cancel": "取消",
@@ -46,7 +60,7 @@
     "app": "应用",
     "data": "数据",
     "moreOptions": "更多选项",
-    "microsoftResearch": "微软研究院"
+    "microsoftResearch": "云集 · 喜珊互联"
   },
   "logs": {
     "title": "后端日志",
@@ -123,13 +137,13 @@
     "maxStretchFactorHint": "图表可在基础尺寸上放大的倍数（1.0 = 不拉伸，2.0 = 最大 2 倍）。"
   },
   "landing": {
-    "tagline": "用 AI Agent 驱动可视化探索数据。",
-    "demos": "示例",
-    "demoBannerBody": "这是一个演示站点！试用下方示例或上传文件。要处理大型数据集、连接数据库、链接本地文件夹、创建持久化分析会话、使用自定义模型并管理用户，请查看",
-    "demoBannerCta": "安装指南",
+    "tagline": "用 AI 驱动院内数据的可视化探索与分析。",
+    "demos": "院内脱敏样例",
+    "demoBannerBody": "院内体验版：可直接试用下方脱敏样例，或上传本地文件开始分析。",
+    "demoBannerCta": "如有问题请联系信息科",
     "demoBannerSuffix": "。",
     "firstSelectModelPrefix": "首先，请",
-    "modelTip": "具备较强编程和多模态能力的模型可提供更好的 Data Formulator 使用体验。"
+    "modelTip": "具备较强编程与多模态能力的模型可获得更好的分析体验。"
   },
   "about": {
     "startExploration": "开始探索",
@@ -148,8 +162,8 @@
     "feature4Description": "保存并跨会话留存你的工作。查看每张图表背后的数据、公式与代码，并将发现整理成可分享的报告。",
     "videoDemoAria": "视频演示：{{title}}",
     "dataHandling": "数据处理：",
-    "dataHandlingText": "数据仅保存在浏览器中 • 本地安装在本机运行 Python；在线演示在服务端处理（不存储）• LLM 仅接收带提示词的小样本数据",
-    "researchPrototype": "微软研究院研究原型",
+    "dataHandlingText": "数据仅保存在本机工作区 • 分析过程在本机运行 • 模型仅接收带提示词的小样本数据",
+    "researchPrototype": "院内数据智能分析平台 · 云集",
     "installViaPipAria": "通过 pip 本地安装（在新标签页打开）",
     "watchVideoAria": "在 YouTube 观看视频（在新标签页打开）",
     "viewGithubAria": "在 GitHub 查看（在新标签页打开）"
@@ -174,7 +188,7 @@
   "refresh": {
     "titleForTable": "刷新数据：\"{{table}}\"",
     "description": "上传新数据以替换当前表内容。必需列：",
-    "installLocallyForUpload": "请本地安装 Data Formulator 以启用文件上传。",
+    "installLocallyForUpload": "请在云集中使用文件上传，或检查本机服务状态。",
     "urlPlaceholder": "从 URL 加载 CSV、TSV 或 JSON 文件，例如 https://example.com/data.json",
     "urlSuffixHelper": "URL 需指向 .csv、.tsv 或 .json 文件",
     "refreshData": "刷新数据",
@@ -321,7 +335,7 @@
     "deletedUnusedViews": "已删除 {{count}} 个未引用视图：{{views}}",
     "downloadDatabaseFailed": "下载数据库文件失败",
     "confirmDeleteUnusedViews": "确定要删除以下未引用的派生视图吗？",
-    "confirmDeleteTableLoaded": "确定要删除 {{table}} 吗？\n{{table}} 当前已加载到 Data Formulator 中，并将从数据库移除。",
+    "confirmDeleteTableLoaded": "确定要删除 {{table}} 吗？\n{{table}} 当前已加载到 云集 中，并将从数据库移除。",
     "failedFetchLoaderTables": "获取数据加载器表失败：{{message}}",
     "failedFetchLoaderTablesServer": "获取数据加载器表失败，请检查服务是否已启动",
     "successImportTables": "成功导入 {{count}} 张表",
@@ -442,6 +456,7 @@
     "refreshData": "刷新数据",
     "autoRefreshTooltip": "每 {{interval}} 自动刷新 - 点击修改间隔或停止监听",
     "threadIndex": "线程 - {{index}}",
+    "threadExploration": "分析会话",
     "continuedFromAbove": "续上",
     "continuesBelow": "续下",
     "textTurnEarlier": "之前的 {{count}} 条回复",
@@ -454,6 +469,7 @@
     "workspace": "工作区",
     "thinking": "思考中...",
     "runningCode": "运行代码中...",
+    "sandboxWriteForbidden": "沙箱为只读：探查代码不能写文件（例如导出中间结果、保存图片），该步骤已跳过。",
     "creatingChart": "生成图表中...",
     "inspectingData": "检查数据源中...",
     "inspectingChart": "读取图表中...",
@@ -481,7 +497,7 @@
     "waitingForClarification": "等待澄清...",
     "emptySessionTitle": "这里还没有数据",
     "emptySession": "请在下方让智能体加载数据。准备好后，数据会显示在这里。",
-    "startingRun": "正在处理您的请求\u2026",
+    "startingRun": "正在处理您的请求…",
     "rename": "重命名",
     "refreshSettings": "刷新设置",
     "replaceData": "替换数据",
@@ -489,7 +505,7 @@
     "metadataFor": "{{table}} 的元数据",
     "derivationSummary": "派生摘要",
     "noMetadata": "该表暂无描述信息。",
-    "rowsByColumns": "{{rows}}行 \u00d7 {{cols}}列",
+    "rowsByColumns": "{{rows}}行 × {{cols}}列",
     "chartAlt": "{{type}}图表",
     "streamSourceLabel": "流式源",
     "sourceFile": "文件",
@@ -576,10 +592,10 @@
     "serverError": "处理数据时服务器出错：{{message}}",
     "pastedImageAlt": "粘贴的图片 {{index}}",
     "uploadedImageAlt": "用户上传的图片 {{index}}",
-    "sampleExtractRepos": "从 https://github.com/microsoft 提取热门仓库",
+    "sampleExtractRepos": "从月度运营简报中提取各病区出院人次",
     "sampleExtractFromImage": "从此图片中提取数据",
-    "sampleExtractGrowth": "从文本中提取增长数据",
-    "sampleGenerateDataset": "生成英国王朝数据集",
+    "sampleExtractGrowth": "从文本中提取各科室门诊量变化",
+    "sampleGenerateDataset": "生成病区平均住院日示例数据集",
     "textOnlyModelWarning": "当前模型可能不支持图片输入，如有需要将自动切换为纯文本分析。"
   },
   "preview": {
@@ -675,10 +691,12 @@
     "threadExplorePrompt": "探索这份数据中有趣的模式和趋势",
     "explorationThreadDeriveDescription": "从 {{source}} 派生，指令：{{instruction}}",
     "explorationStepCodeComment": "# 探索步骤 {{step}}",
-    "maxIterationsReached": "已达到最大探索步数。"
+    "maxIterationsReached": "已达到最大探索步数。",
+    "toolRoundsExhausted": "本轮探查已达到轮次上限，未能按原计划完成。系统已基于目前收集到的信息整理出结论，若还需要更细的结果，建议把问题缩小到具体章节 / 指标后重新提问。",
+    "attachmentIndexed": "附件已解析（{{chunks}} 段文本），可直接针对内容提问"
   },
   "auth": {
-    "loginTitle": "登录 Data Formulator",
+    "loginTitle": "登录云集",
     "loginSubtitle": "连接 Superset 账号以访问数据集，或以访客身份继续。",
     "username": "用户名",
     "password": "密码",
@@ -837,6 +855,8 @@
     "workingTitle": "正在处理你的报告"
   },
   "sidebar": {
+    "jumpToReport": "跳转报告",
+    "noReportInSession": "该会话暂无报告",
     "openDataSources": "数据源",
     "openUpload": "上传数据",
     "openDataConnectors": "数据连接器",
