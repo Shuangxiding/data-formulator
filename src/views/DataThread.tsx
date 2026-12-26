@@ -541,6 +541,9 @@ let SingleThreadGroupView: FC<{
     focusedThreadLeafId,
     sx
 }) {
+    // Declared before the timeline builders: `pushInteractionEntries` runs
+    // during construction and needs this flag (a later `const` would be a TDZ).
+    const MINIMAL_THREAD_VIEW = isMinimalThreadView();
 
     let tables = useSelector(dfSelectors.getAllTables);
     const derivedTables = useSelector(dfSelectors.getDerivedTables);
@@ -930,7 +933,7 @@ let SingleThreadGroupView: FC<{
                 key: `${keyPrefix}-${entry.role}-${tableId}-${ei}`,
                 type: triggerType,
                 highlighted,
-                element: <InteractionEntryCard entry={enrichedEntry} highlighted={highlighted} resolved={isResolved} />,
+                element: <InteractionEntryCard entry={enrichedEntry} highlighted={highlighted} resolved={isResolved} minimal={MINIMAL_THREAD_VIEW} />,
                 interactionEntry: entry,
                 ...extraProps,
             });
@@ -1725,7 +1728,8 @@ let SingleThreadGroupView: FC<{
     // `localStorage.setItem('yunji.threadClassic','1')` if a layout regression
     // ever shows up. Data flow, item construction and column budgeting stay
     // untouched — this is a pure presentation-layer change.
-    const MINIMAL_THREAD_VIEW = isMinimalThreadView();
+    // (MINIMAL_THREAD_VIEW is declared at the top of this component so the
+    // timeline builders can read it during construction.)
     const TIMELINE_WIDTH = MINIMAL_THREAD_VIEW ? 0 : 14;
     const TIMELINE_GAP = MINIMAL_THREAD_VIEW ? '0px' : '4px'; // gap between timeline and card content
     const DOT_SIZE = 6;
@@ -2287,6 +2291,10 @@ const LAYOUT_ENTRY_HEIGHT = 38;         // interaction entry — empirical ~1.5-
 const LAYOUT_CHART_HEIGHT = 90 + 8;     // chart card (~70-110) + row padding
 const LAYOUT_THREAD_OVERHEAD = 52;      // header divider + thread padding
 
+/** §5.2 chart thumbnails are packed two per grid row; layout budgets must
+ *  count rows, not individual charts, or columns drift from the view. */
+const chartGridRows = (chartCount: number) => Math.ceil(chartCount / 2);
+
 function estimateThreadHeight(
     tableCount: number, entryCount: number, chartCount: number
 ): number {
@@ -2343,7 +2351,7 @@ function computeSplitExtraLeaves(
     // Per-trigger item count = 1 (table) + interaction entries + charts +
     // text-turn cards (clarify/explain) anchored to the result table.
     const itemsForTrigger = (resultTableId: string, interaction: InteractionEntry[] | undefined): number => {
-        const charts = chartElements.filter(ce => ce.tableId === resultTableId).length;
+        const charts = chartGridRows(chartElements.filter(ce => ce.tableId === resultTableId).length);
         const textTurns = textTurnItemsByTable.get(resultTableId) || 0;
         return 1 + effectiveEntryCount(interaction) + charts + textTurns;
     };
@@ -2738,6 +2746,14 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
     const [containerHeight, setContainerHeight] = useState(0);
     const [chatboxFocusTick, setChatboxFocusTick] = useState(0);
     const [isDragOver, setIsDragOver] = useState(false);
+    // ─── Yunji focus-turn mode (§4 three-level navigation) ───
+    // The main pane renders ONE thread entry (one "round") instead of the full
+    // multi-column timeline; the flyout / round bar are the second-level nav.
+    const [focusedTurnKey, setFocusedTurnKey] = useState<string | null>(null);
+    const [focusExpanded, setFocusExpanded] = useState(false);
+    // Set after allThreadEntries is built, so the event handler (registered
+    // earlier in the component body) can resolve a prompt to an entry key.
+    const resolveTurnRef = useRef<(text: string) => string | null>(() => null);
 
     // ── Drop handler for catalog table items from DataSourceSidebar ──────
     const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -2818,6 +2834,18 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         const handler = (e: Event) => {
             const text = String((e as CustomEvent).detail?.text || '').trim();
             if (!text) return;
+            // Focus-turn mode: the flyout switches ROUNDS, not just scrolls.
+            // The classic view (yunji.threadClassic=1) keeps the old behaviour.
+            if (isMinimalThreadView()) {
+                const key = resolveTurnRef.current(text);
+                if (key) {
+                    setFocusExpanded(false);
+                    setFocusedTurnKey(key);
+                    return;
+                }
+                // Unmatched prompts fall back to the newest round.
+                setFocusedTurnKey(null);
+            }
             const container = containerRef.current;
             if (!container) return;
             const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-thread-item]'));
@@ -3221,7 +3249,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
     {
         let accumulated: string[] = [];
         const artifactRowsOf = (id: string) =>
-            chartElements.filter(ce => ce.tableId === id).length
+            chartGridRows(chartElements.filter(ce => ce.tableId === id).length)
             + generatedReports.filter(r => r.triggerTableId === id).length;
 
         for (const entry of allThreadEntries) {
@@ -3297,17 +3325,93 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
     // card — the first entry that mentions it. Columns come purely from the
     // derived-table tree via the standard split rules.
 
+    // ─── Focus-turn mode ────────────────────────────────────────────────────
+    // Columns are made of ThreadEntry objects, so "one round" maps cleanly to
+    // one entry: no need to filter timelineItems or rewrite the height/split
+    // budget functions — they still describe the full classic layout.
+    const focusMode = isMinimalThreadView();
+    const focusableIndices: number[] = [];
+    allThreadEntries.forEach((e, i) => { if (!e.isShelf) focusableIndices.push(i); });
+    // A live agent run must never be hidden behind a different round.
+    const liveDraftActive = draftNodes.some(d =>
+        d.derive?.status === 'running' || d.derive?.status === 'clarifying');
+    const focusActive = focusMode && !focusExpanded && !liveDraftActive
+        && focusableIndices.length > 0;
+    const fallbackIdx = focusableIndices.length
+        ? focusableIndices[focusableIndices.length - 1] : -1;
+    const focusedIdx = focusActive
+        ? (() => {
+            const found = focusedTurnKey
+                ? allThreadEntries.findIndex(e => e.key === focusedTurnKey) : -1;
+            return found >= 0 && !allThreadEntries[found]?.isShelf ? found : fallbackIdx;
+        })()
+        : -1;
+    const focusPos = focusedIdx >= 0 ? focusableIndices.indexOf(focusedIdx) : -1;
+
+    // Representative prompt of a round, used to (a) match flyout questions to
+    // their owning entry and (b) keep the flyout's current item in sync.
+    const questionTextsOfEntry = (e: ThreadEntry): string[] => {
+        const out: string[] = [];
+        const collect = (interaction: any[] | undefined) => {
+            for (const m of interaction || []) {
+                const c = m?.content ?? m?.prompt ?? m?.text;
+                if (typeof c === 'string' && c.length > 3
+                    && (m?.from === 'user' || m?.role === 'instruction' || m?.role === 'prompt')) {
+                    out.push(c);
+                }
+            }
+        };
+        if (e.leafTable) {
+            for (const tp of getCachedTriggers(e.leafTable)) collect(tp.interaction);
+            collect(e.leafTable.derive?.trigger?.interaction);
+        }
+        if (e.isRootless) {
+            for (const turn of rootlessTurns) {
+                const p = (turn as any)?.prompt;
+                if (typeof p === 'string') out.push(p);
+            }
+        }
+        return out;
+    };
+    resolveTurnRef.current = (text: string) => {
+        const needle = text.slice(0, 18);
+        for (let i = focusableIndices.length - 1; i >= 0; i--) {
+            const idx = focusableIndices[i];
+            const entry = allThreadEntries[idx];
+            if (questionTextsOfEntry(entry).some(q => q.includes(needle)
+                || needle.includes(q.slice(0, 18)))) return entry.key;
+        }
+        return null;
+    };
+
+    // Keep the flyout's highlighted row aligned with the visible round.
+    useEffect(() => {
+        if (focusedIdx < 0) return;
+        const texts = questionTextsOfEntry(allThreadEntries[focusedIdx]);
+        window.dispatchEvent(new CustomEvent('yunji:turn-focused', {
+            detail: { text: texts[texts.length - 1] || '', key: allThreadEntries[focusedIdx].key },
+        }));
+    }, [focusedIdx, focusedTurnKey]);
+
     // The column count is the width that fits; entries (including the segments
     // of a split thread) are spread across them balancing estimated height.
-    const columnLayout: number[][] = computeThreadColumnLayout(allThreadHeights, fittableColumns);
+    // In focus-turn mode force one column holding only the selected round.
+    const columnLayout: number[][] = focusedIdx >= 0
+        ? [[focusedIdx]]
+        : computeThreadColumnLayout(allThreadHeights, fittableColumns);
     const {
         moreAbove: moreThreadContentAbove,
         moreBelow: moreThreadContentBelow,
         update: updateThreadScrollFade,
-    } = useScrollFade(threadScrollRef, allThreadEntries.length);
+    } = useScrollFade(threadScrollRef, focusedIdx >= 0 ? 1 : allThreadEntries.length);
+
+    // A focused round renders standalone: drop the "already rendered earlier"
+    // ownership list so its whole chain (cards, charts, turns) stays visible.
+    const effectiveColumnWidth = focusedIdx >= 0
+        ? `min(100%, ${conversationWidth}px)` : columnWidth;
 
     let renderThreadEntry = (entry: ThreadEntry) => {
-        let usedTableIds = entry.usedTableIds || [];
+        let usedTableIds = focusedIdx >= 0 ? [] : (entry.usedTableIds || []);
 
         const entrySx = {
             backgroundColor: 'white',
@@ -3318,8 +3422,8 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
             display: 'flex',
             flexDirection: 'column',
             height: 'fit-content',
-            width: cardWidth,
-            minWidth: useDenseColumns ? 0 : undefined,
+            width: focusedIdx >= 0 ? '100%' : cardWidth,
+            minWidth: useDenseColumns || focusedIdx >= 0 ? 0 : undefined,
             maxWidth: useDenseColumns ? '100%' : undefined,
             boxSizing: 'border-box',
             transition: transition.fast,
@@ -3340,8 +3444,8 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         return <SingleThreadGroupView
             key={entry.key}
             threadLabel={entry.threadLabel}
-            isSplitThread={entry.isSplitThread}
-            hasContinuationBelow={entry.hasContinuationBelow}
+            isSplitThread={focusedIdx >= 0 ? false : entry.isSplitThread}
+            hasContinuationBelow={focusedIdx >= 0 ? false : entry.hasContinuationBelow}
             isRootless={entry.isRootless}
             originTableId={entry.originTableId}
             leafTable={entry.leafTable}
@@ -3364,6 +3468,34 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
             height: 'calc(100% - 16px)',
             width: panelWidth,
         }}>
+            {/* Focus-turn navigation: the timeline is replaced by one round. */}
+            {focusedIdx >= 0 && (
+                <Box sx={{
+                    display: 'flex', alignItems: 'center', gap: 0.5,
+                    px: 1, py: 0.5, borderBottom: `0.5px solid ${theme.palette.divider}`,
+                }}>
+                    <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: textVar.xs, color: 'text.secondary' }}>
+                        {t('dataThread.roundIndicator', {
+                            current: focusPos + 1, total: focusableIndices.length,
+                            defaultValue: `第 ${focusPos + 1} / ${focusableIndices.length} 轮`,
+                        })}
+                    </Typography>
+                    <Button size="small" disabled={focusPos <= 0}
+                        onClick={() => setFocusedTurnKey(allThreadEntries[focusableIndices[focusPos - 1]].key)}
+                        sx={{ textTransform: 'none', fontSize: textVar.xs, minHeight: 0, py: 0.25 }}>
+                        {t('dataThread.prevRound', { defaultValue: '上一轮' })}
+                    </Button>
+                    <Button size="small" disabled={focusPos >= focusableIndices.length - 1}
+                        onClick={() => setFocusedTurnKey(allThreadEntries[focusableIndices[focusPos + 1]].key)}
+                        sx={{ textTransform: 'none', fontSize: textVar.xs, minHeight: 0, py: 0.25 }}>
+                        {t('dataThread.nextRound', { defaultValue: '下一轮' })}
+                    </Button>
+                    <Button size="small" onClick={() => setFocusExpanded(true)}
+                        sx={{ textTransform: 'none', fontSize: textVar.xs, minHeight: 0, py: 0.25 }}>
+                        {t('dataThread.showAllRounds', { defaultValue: '显示全部' })}
+                    </Button>
+                </Box>
+            )}
             <Box sx={{
                 display: 'flex',
                 flexDirection: 'row',
@@ -3392,7 +3524,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: 0,
-                    width: columnWidth,
+                    width: effectiveColumnWidth,
                     flexShrink: 0,
                 }}>
                     {(columnLayout[0] || []).map((idx: number) => {
@@ -3407,7 +3539,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                         flexDirection: 'column',
                         alignItems: 'center',
                         gap: 0,
-                        width: columnWidth,
+                        width: effectiveColumnWidth,
                         flexShrink: 0,
                     }}>
                         {columnIndices.map((idx: number) => {

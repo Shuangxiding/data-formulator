@@ -101,19 +101,35 @@ export let buildChartCard = (
     </Box>
 }
 
-/** Wrap chart elements as thumbnail rows under their table. */
+/** Wrap chart elements as a 2-column thumbnail grid under their table.
+ *  §5.2: each returned element is ONE timeline item holding up to two charts;
+ *  the layout budget counts these rows (see `artifactRowsOf` / `itemsForTrigger`
+ *  in DataThread, both scaled by `chartGridRows`). */
 export let buildChartCards = (
     relevantCharts: { tableId: string, chartId: string, element: any }[],
     focusedChartId: string | undefined,
     collapsed: boolean = false,
 ) => {
-    let collapsedProps = collapsed ? { width: '50%', "& canvas": { width: 60, maxHeight: 50 } } : { width: '100%' };
-    return relevantCharts.map((ce) =>
-        <Box key={`relevant-chart-${ce.chartId}`}
-            data-chart-id={ce.chartId}
+    const groups: typeof relevantCharts[] = [];
+    for (let i = 0; i < relevantCharts.length; i += 2) {
+        groups.push(relevantCharts.slice(i, i + 2));
+    }
+    return groups.map((group, gi) =>
+        <Box key={`chart-grid-${gi}-${group.map(c => c.chartId).join('-')}`}
             sx={{
-                display: 'flex', padding: 0, ...collapsedProps }}>
-            {buildChartCard(ce, focusedChartId)}
+                display: 'grid',
+                gridTemplateColumns: group.length === 2 ? '1fr 1fr' : '1fr',
+                gap: '6px', width: '100%', minWidth: 0,
+            }}>
+            {group.map(ce =>
+                <Box key={`relevant-chart-${ce.chartId}`}
+                    data-chart-id={ce.chartId}
+                    sx={{
+                        display: 'flex', padding: 0, width: '100%', minWidth: 0,
+                        ...(collapsed ? { '& canvas': { width: 60, maxHeight: 50 } } : {}),
+                    }}>
+                    {buildChartCard(ce, focusedChartId)}
+                </Box>)}
         </Box>);
 }
 
@@ -269,15 +285,30 @@ export let buildTableCard = (props: BuildTableCardProps) => {
 
     let selectedClassName = tableId == focusedTableId ? 'selected-card' : '';
 
-    let collapsedProps = collapsed ? { width: '50%', "& canvas": { width: 60, maxHeight: 50 } } : { width: '100%' }
-
-    let releventChartElements = relevantCharts.map((ce, j) =>
-        <Box key={`relevant-chart-${ce.chartId}`}
-            data-chart-id={ce.chartId}
-            sx={{ 
-                display: 'flex', padding: 0, ...collapsedProps }}>
-            {buildChartCard(ce, focusedChartId)}
-        </Box>)
+    // §5.2: pack thumbnails two per grid row. This is the MAIN chart path
+    // (charts living under a table card), so it must match `buildChartCards`
+    // and the layout budget's `chartGridRows` in DataThread.
+    let releventChartElements: React.ReactNode[] = [];
+    for (let ci = 0; ci < relevantCharts.length; ci += 2) {
+        const group = relevantCharts.slice(ci, ci + 2);
+        releventChartElements.push(
+            <Box key={`chart-grid-${ci}-${group.map(c => c.chartId).join('-')}`}
+                sx={{
+                    display: 'grid',
+                    gridTemplateColumns: group.length === 2 ? '1fr 1fr' : '1fr',
+                    gap: '6px', width: '100%', minWidth: 0,
+                }}>
+                {group.map(ce =>
+                    <Box key={`relevant-chart-${ce.chartId}`}
+                        data-chart-id={ce.chartId}
+                        sx={{
+                            display: 'flex', padding: 0, width: '100%', minWidth: 0,
+                            ...(collapsed ? { '& canvas': { width: 60, maxHeight: 50 } } : {}),
+                        }}>
+                        {buildChartCard(ce, focusedChartId)}
+                    </Box>)}
+            </Box>);
+    }
 
     const isHighlighted = highlightedTableIds.includes(tableId);
 

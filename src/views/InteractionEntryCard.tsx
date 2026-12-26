@@ -267,10 +267,12 @@ export interface InteractionEntryCardProps {
     entry: InteractionEntry;
     highlighted?: boolean;
     resolved?: boolean;
+    /** Yunji minimal view: user prompts become muted rounded blocks (§5.2). */
+    minimal?: boolean;
     onClick?: (entry: InteractionEntry) => void;
 }
 
-export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({ entry, highlighted = false, resolved = false, onClick }) => {
+export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({ entry, highlighted = false, resolved = false, minimal = false, onClick }) => {
     const theme = useTheme();
     const { t } = useTranslation();
     const text = entry.displayContent || entry.content;
@@ -282,6 +284,10 @@ export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({
     // User prompts and user instructions — card with custom palette
     if (entry.from === 'user' && (entry.role === 'prompt' || entry.role === 'instruction')) {
         const palette = theme.palette.custom;
+        // §5.2: in the minimal view the orange-tinted user card becomes a
+        // neutral muted rounded question block; selection alone carries color.
+        const bubbleBg = minimal ? (theme.palette.action.hover as string) : palette.bgcolor;
+        const accent = minimal ? theme.palette.primary.main : palette.main;
         // Provenance for multi-input derivations is rendered as a structural
         // "merge node" in the timeline gutter (see DataThread), so the
         // instruction card itself stays free of chip-strip chrome.
@@ -290,22 +296,22 @@ export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({
                 fontSize: textVar.xs,
                 color: theme.palette.text.primary,
                 py: 0.5, px: 1,
-                borderRadius: radius.sm,
+                borderRadius: minimal ? '8px' : radius.sm,
                 // Keep the user card visually weighted (full bgcolor tint) —
                 // user prompts/instructions are the anchors of the thread,
                 // so they should read stronger than the agent's bubbles.
-                backgroundColor: palette.bgcolor,
-                border: `1px solid ${borderColor.component}`,
+                backgroundColor: bubbleBg,
+                border: minimal ? 'none' : `1px solid ${borderColor.component}`,
                 // Cap very long instructions (e.g. a replayed workflow) so the
                 // card stays compact; the full text scrolls within the cap.
                 maxHeight: 160,
                 overflowY: 'auto',
                 overscrollBehavior: 'contain',
-                ...(highlighted ? { borderLeft: `2px solid ${palette.main}` } : {}),
+                ...(highlighted ? { borderLeft: `2px solid ${accent}` } : {}),
                 ...clickSx,
             }}>
                 <Typography component="div" sx={{ fontSize: 'inherit', color: 'inherit', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                    {renderFieldHighlights(text, palette.main)}
+                    {renderFieldHighlights(text, accent)}
                 </Typography>
                 {entry.attachments && entry.attachments.length > 0 && (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '4px', mt: 0.5 }}>

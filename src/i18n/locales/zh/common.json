@@ -517,7 +517,11 @@
     "sourceExtract": "提取数据",
     "failedRefreshDerivedTable": "刷新派生表「{{table}}」失败：{{message}}",
     "errorRefreshingDerivedTable": "刷新派生表「{{table}}」时出错",
-    "alsoUses": "还使用了"
+    "alsoUses": "还使用了",
+    "roundIndicator": "第 {{current}} / {{total}} 轮",
+    "prevRound": "上一轮",
+    "nextRound": "下一轮",
+    "showAllRounds": "显示全部"
   },
   "dataGrid": {
     "loading": "加载中...",

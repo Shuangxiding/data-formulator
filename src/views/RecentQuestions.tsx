@@ -281,6 +281,9 @@ export const RecentQuestions: React.FC = () => {
     const [items, setItems] = useState<RecentQuestion[]>(() => readItems());
     const [open, setOpen] = useState(false);
     const [hovered, setHovered] = useState<string | null>(null);
+    // The thread pane reports which round it is showing so the flyout can
+    // highlight the matching question instead of just the newest one.
+    const [focusedText, setFocusedText] = useState<string | null>(null);
 
     // Keep the list in sync when another component records a question or
     // removes one (same-tab event, no storage event needed).
@@ -303,6 +306,13 @@ export const RecentQuestions: React.FC = () => {
     }, []);
 
     useEffect(() => {
+        const sync = (e: Event) => setFocusedText(
+            String((e as CustomEvent).detail?.text || '').trim() || null);
+        window.addEventListener('yunji:turn-focused', sync);
+        return () => window.removeEventListener('yunji:turn-focused', sync);
+    }, []);
+
+    useEffect(() => {
         if (!open) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false);
@@ -311,10 +321,13 @@ export const RecentQuestions: React.FC = () => {
         return () => window.removeEventListener('keydown', onKey);
     }, [open]);
 
-    const currentId = useMemo(
-        () => items.find(i => i.sessionId && i.sessionId === activeWorkspace?.id)?.id,
-        [items, activeWorkspace?.id],
-    );
+    const currentId = useMemo(() => {
+        const focusMatch = focusedText
+            ? items.find(i => i.text === focusedText || focusedText.includes(i.text.slice(0, 18)))
+            : null;
+        return focusMatch?.id
+            ?? items.find(i => i.sessionId && i.sessionId === activeWorkspace?.id)?.id;
+    }, [items, activeWorkspace?.id, focusedText]);
 
     const handleSelect = useCallback((item: RecentQuestion) => {
         setOpen(false);

@@ -520,7 +520,11 @@
     "sourceExtract": "Extracted",
     "failedRefreshDerivedTable": "Failed to refresh derived table \"{{table}}\": {{message}}",
     "errorRefreshingDerivedTable": "Error refreshing derived table \"{{table}}\"",
-    "alsoUses": "also uses"
+    "alsoUses": "also uses",
+    "roundIndicator": "Round {{current}} / {{total}}",
+    "prevRound": "Prev",
+    "nextRound": "Next",
+    "showAllRounds": "Show all"
   },
   "dataLoading": {
     "extractingData": "extracting data...",
