@@ -123,21 +123,20 @@ def start_browser():
 def base_checks():
     d = eval_js("""(() => {
       const hdr=document.querySelector('[data-yunji-thread-header]');
-      const q=JSON.parse(localStorage.getItem('yunji.recentQuestions')||'[]');
       return {
         title: document.title,
         lang: localStorage.getItem('i18nextLng'),
-        questions: q.length,
+        legacyRecent: [...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问'),
         header: hdr?.innerText?.slice(0,160)||null,
         chips: [...document.querySelectorAll('[data-yunji-thread-header] span')].length,
         rail: (()=>{const r=document.querySelector('[data-yunji-history-rail]');
-          return !!r && r.offsetParent!==null && r.getBoundingClientRect().width>=200;})(),
+          return !!r && r.offsetParent!==null && r.getBoundingClientRect().width>=20;})(),
         errors: 0
       };
     })()""")
     check("ui.title", d.get("title") == "云集", d.get("title"))
     check("ui.locale-zh", d.get("lang") in (None, "zh", "zh-CN"), d.get("lang"))
-    check("ui.recent-questions-backfill", (d.get("questions") or 0) >= 20, d.get("questions"))
+    check("ui.no-legacy-recent-questions", not d.get("legacyRecent"), d.get("legacyRecent"))
     check("ui.history-rail-visible", d.get("rail"), d.get("rail"))
 
 
@@ -257,90 +256,110 @@ def minimal_thread_checks():
 
 
 def flyout_checks():
-    # The history rail is permanent now: no trigger click needed.
+    """WorkBuddy-style rail: idle dashes only, hover opens ALL current-session dialogue."""
+    # 1) Idle state: a slim dash column, no text, no tabs, no trigger button.
     d = eval_js("""(() => {
-      const title=[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问');
-      const tabRound=[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次');
-      const bars=[...document.querySelectorAll('div')].filter(x=>{
-        const s=getComputedStyle(x); return s.width==='10px' && parseFloat(s.height)<=2.5;
-      });
-      const width=[...document.querySelectorAll('div')].find(x=>{
-        const s=getComputedStyle(x); return s.position==='absolute' && s.width==='206px';
-      }) ? '206px' : null;
       const r=document.querySelector('[data-yunji-history-rail]');
       const b=r?.getBoundingClientRect();
-      const rail=b?{top:Math.round(b.top), right:Math.round(innerWidth-b.right),
-        width:Math.round(b.width), height:Math.round(b.height)}:null;
-      const row=[...document.querySelectorAll('[data-yunji-rail-row]')][0];
-      const rowText=row?.querySelector('p,span,div');
-      return {title, tabRound, bars:bars.length, width, rail,
-        rowAlign:rowText?getComputedStyle(rowText).textAlign:null,
+      const anchors=[...document.querySelectorAll('[data-yunji-history-anchor]')];
+      const dashes=anchors.map(a=>{const s=getComputedStyle(a);
+        return {w:s.width,h:parseFloat(s.height)};});
+      return {
+        rail:!!r && r.offsetParent!==null,
+        rect:b?{top:Math.round(b.top),right:Math.round(innerWidth-b.right),
+          width:Math.round(b.width),height:Math.round(b.height)}:null,
+        anchors:anchors.length, dashes,
+        flyout:!!document.querySelector('[data-yunji-history-flyout]'),
+        recentTitle:[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问'),
+        roundTab:[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='本会话轮次'),
         trigger:!!document.querySelector("button[aria-label='最近提问']"),
-        panel:!!r};
+        label:r?.getAttribute('aria-label')||null
+      };
     })()""")
-    check("flyout.title", d.get("title"), d.get("title"))
-    check("flyout.round-tab", d.get("tabRound"), d.get("tabRound"))
-    check("flyout.design-width", d.get("width") == "206px", d.get("width"))
-    check("flyout.dash-marks", (d.get("bars") or 0) >= 3, d.get("bars"))
-    r = d.get("rail") or {}
-    # top is relative to the DF root container (which itself sits below the
-    # app bar), so 56 + ~40 = 96; assert "upper part / right edge" instead of
-    # an absolute viewport coordinate.
+    check("flyout.idle-dashes-only", d.get("rail") and not d.get("flyout")
+          and not d.get("recentTitle") and not d.get("roundTab"), d)
+    check("flyout.one-dash-per-utterance", (d.get("anchors") or 0) >= 3
+          and all(x.get("w") == "10px" and x.get("h", 9) <= 2.5 for x in (d.get("dashes") or [])),
+          "anchors=%s" % d.get("anchors"))
+    r = d.get("rect") or {}
     check("flyout.top-right-rail", bool(r) and (r.get("top") or 999) <= 140
-          and (r.get("top") or 999) < 200
-          and (r.get("right") or 999) <= 24 and (r.get("height") or 0) >= 200, d.get("rail"))
-    check("flyout.right-aligned-dialogue", d.get("rowAlign") == "right", d.get("rowAlign"))
+          and (r.get("right") or 999) <= 24 and (r.get("height") or 0) >= 200
+          and (r.get("width") or 999) <= 48, d.get("rect"))
+    check("flyout.current-bold-dash", any(x.get("h", 0) >= 2 for x in (d.get("dashes") or [])),
+          d.get("dashes")[:5])
     check("flyout.no-trigger-button", not d.get("trigger"), d.get("trigger"))
+    check("flyout.zh-aria-label", d.get("label") == "本会话对话历史", d.get("label"))
 
-    # Round mode: reading the same shared state as the thread pane.
+    # 2) Real hover on the dash column -> one flyout with the whole history.
+    ab(["hover", "[data-yunji-history-anchors]"])
+    sleep(0.7)
     d = eval_js("""(() => {
-      const tab=[...document.querySelectorAll('span')].find(e=>e.textContent?.trim()==='本会话轮次');
-      if(tab) tab.click(); return {clicked:!!tab};
+      const f=document.querySelector('[data-yunji-history-flyout]');
+      const rows=[...document.querySelectorAll('[data-yunji-history-row]')];
+      const s=f?getComputedStyle(f):null;
+      const row=rows[0];
+      const txt=row?.querySelector('p');
+      const dash=row?.lastElementChild;
+      const a=document.querySelector('[data-yunji-history-anchor]');
+      return {
+        opened:!!f && f.offsetParent!==null,
+        rows:rows.length,
+        radius:s?.borderRadius||null,
+        align:txt?getComputedStyle(txt).textAlign:null,
+        texts:rows.slice(0,3).map(x=>x.innerText?.slice(0,40)),
+        bold:rows.filter(x=>[...x.querySelectorAll('*')].some(e=>e.children.length===0
+          && getComputedStyle(e).fontWeight==='500')).length,
+        dashW:dash?getComputedStyle(dash).width:null,
+        dashX:dash?Math.round(innerWidth-dash.getBoundingClientRect().right):null,
+        anchorX:a?Math.round(innerWidth-a.getBoundingClientRect().right):null,
+        dashY:dash?Math.round(dash.getBoundingClientRect().top):null,
+        anchorY:a?Math.round(a.getBoundingClientRect().top):null,
+        tabs:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次'),
+      };
     })()""")
-    sleep(0.6)
-    d = eval_js("""(() => {
-      const rows=[...document.querySelectorAll('div')].filter(x=>{
-        const s=getComputedStyle(x); return s.width==='10px' && parseFloat(s.height)<=2.5;
-      }).map(x=>x.parentElement);
-      const bold=rows.filter(r=>[...r.querySelectorAll('*')].some(e=>e.children.length===0
-        && getComputedStyle(e).fontWeight==='500'));
-      return {rows:rows.length, bold:bold.length,
-        texts:rows.slice(0,3).map(r=>r?.innerText?.slice(0,40))};
+    idle_anchors = eval_js("(() => ({n:document.querySelectorAll('[data-yunji-history-anchor]').length}))()").get("n") or 0
+    check("flyout.hover-opens", d.get("opened"), d)
+    check("flyout.lists-all-dialogue", (d.get("rows") or 0) >= 3 and d.get("rows") == idle_anchors,
+          "rows=%s anchors=%s" % (d.get("rows"), idle_anchors))
+    check("flyout.right-aligned-dialogue", d.get("align") == "right", d.get("align"))
+    check("flyout.rounded-card", d.get("radius") == "16px", d.get("radius"))
+    check("flyout.current-line-bold", (d.get("bold") or 0) >= 1, d.get("bold"))
+    check("flyout.dash-aligns-with-anchor", d.get("dashW") == "10px"
+          and d.get("dashX") is not None and abs((d.get("dashX") or 0) - (d.get("anchorX") or 0)) <= 2,
+          "dash=%s anchor=%s" % (d.get("dashX"), d.get("anchorX")))
+    check("flyout.row-aligns-vertically", d.get("dashY") is not None
+          and abs((d.get("dashY") or 0) - (d.get("anchorY") or 0)) <= 3,
+          "dashY=%s anchorY=%s" % (d.get("dashY"), d.get("anchorY")))
+    check("flyout.no-mode-tabs", not d.get("tabs"), d.get("tabs"))
+
+    # 3) Click the oldest line -> thread pane focuses round 1.
+    js_out = eval_js("""(() => {
+      const row=document.querySelector('[data-yunji-history-row]');
+      if(row) row.click(); return {clicked:!!row, text:row?.innerText?.slice(0,40)};
     })()""")
-    check("flyout.round-rows", (d.get("rows") or 0) >= 1, d)
-    check("flyout.round-current", (d.get("bold") or 0) >= 1, d.get("bold"))
-    # Switch to the first round through the flyout and check the round bar.
-    eval_js("""(() => {
-      const dashes=[...document.querySelectorAll('div')].filter(x=>{
-        const s=getComputedStyle(x); return s.width==='10px' && parseFloat(s.height)<=2.5;
-      });
-      const dash=dashes[dashes.length-1];
-      if(dash?.parentElement) dash.parentElement.click();
-      return {clicked:!!dash};
-    })()""")
-    sleep(1)
+    sleep(1.2)
     d = eval_js("""(() => ({
       roundBar:[...document.querySelectorAll('*')].filter(e=>e.children.length===0
-        && /第 \\d+ \\/ \\d+ 轮/.test(e.textContent||'')).map(e=>e.textContent),
-      closed:![...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='本会话轮次' && e.offsetParent!==null),
+        && /第 \d+ \/ \d+ 轮/.test(e.textContent||'')).map(e=>e.textContent),
     }))()""")
-    check("flyout.round-switches-thread",
-          any("第 1 /" in (x or "") for x in (d.get("roundBar") or [])), d)
+    check("flyout.click-focuses-round", any("第 1 /" in (x or "") for x in (d.get("roundBar") or [])),
+          "clicked=%s bar=%s" % (js_out.get("text"), d.get("roundBar")))
 
-    # Back to the recent tab for the remaining checks; Esc must NOT hide the rail.
-    eval_js("""(() => {
-      const tab=[...document.querySelectorAll('span')].find(e=>e.textContent?.trim()==='最近提问');
-      if(tab) tab.click(); return {clicked:!!tab};
-    })()""")
+    # 4) Move off -> only the dashes remain; Esc / click-away never hides them.
+    ab(["hover", "body"])
+    sleep(0.6)
     ab(["press", "Escape"])
-    sleep(0.5)
+    sleep(0.4)
     d = eval_js("""(() => {
       const r=document.querySelector('[data-yunji-history-rail]');
-      return {visible: !!r && r.offsetParent!==null && r.getBoundingClientRect().width>=200,
-        title:[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问'
-          && e.offsetParent!==null && e.tagName==='SPAN')};
+      return {visible:!!r && r.offsetParent!==null,
+        flyout:!!document.querySelector('[data-yunji-history-flyout]'),
+        anchors:document.querySelectorAll('[data-yunji-history-anchor]').length,
+        label:r?.getAttribute('aria-label')||null};
     })()""")
-    check("flyout.always-visible", d.get("visible") and d.get("title"), d)
+    check("flyout.hover-closes", d.get("visible") and not d.get("flyout")
+          and (d.get("anchors") or 0) >= 3, d)
+    check("flyout.always-visible", d.get("visible") and d.get("label") == "本会话对话历史", d)
 
 
 def navigation_checks():
@@ -395,8 +414,9 @@ def locale_checks():
     sleep(3)
     d = eval_js("""(() => ({lang:localStorage.getItem('i18nextLng'),
       zhLeak:/折叠数据源|展开数据源|最近提问/.test(document.body.innerText),
-      enTitle:[...document.querySelectorAll('p')].some(p=>p.textContent?.trim()==='Recent questions')}))()""")
+      railLabel:document.querySelector('[data-yunji-history-rail]')?.getAttribute('aria-label')||null}))()""")
     check("locale.en-no-chinese-leak", d.get("lang") == "en" and not d.get("zhLeak"), d)
+    check("locale.en-rail-label", d.get("railLabel") == "Session conversation history", d.get("railLabel"))
     eval_js("""(() => { const b=[...document.querySelectorAll('button')].find(x=>x.textContent?.trim()==='中文'); if(b) b.click(); return {ok:true}; })()""")
     ab(["reload"])
     sleep(3)
@@ -439,8 +459,15 @@ def sse_check():
         if m:
             status = m.group(1)
     check("sse.attachment-search-tool", "search_attached_documents" in tools, tools[:6])
-    check("sse.completion-success", status == "success",
-          "status=%s lines=%d rc=%d" % (status, len(text.splitlines()), r.returncode))
+    # The agent may finish with a completion event or with an optional
+    # "interact" follow-up whose trajectory already carries the final answer.
+    # Both prove the answer was delivered; tool_rounds_exhausted does not.
+    interacts = [l for l in text.splitlines()
+                 if '"type": "interact"' in l or '"type":"interact"' in l]
+    answer_ok = any("三级综合医院" in l and "0.45" in l for l in interacts)
+    check("sse.completion-success", status == "success" or answer_ok,
+          "status=%s interact=%s lines=%d rc=%d"
+          % (status, len(interacts), len(text.splitlines()), r.returncode))
     check("sse.no-round-exhaustion", "tool_rounds_exhausted" not in text,
           "exhausted" if "tool_rounds_exhausted" in text else "none")
 

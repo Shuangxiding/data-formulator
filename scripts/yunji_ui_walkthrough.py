@@ -73,9 +73,7 @@ def state():
       const hdr=document.querySelector('[data-yunji-thread-header]');
       const round=[...document.querySelectorAll('*')].filter(e=>e.children.length===0
         && /第 \\d+ \\/ \\d+ 轮|Round \\d+ \\/ \\d+/.test(e.textContent||'')).map(e=>e.textContent);
-      const flyout=[...document.querySelectorAll('div')].filter(x=>{
-        const s=getComputedStyle(x); return s.position==='absolute' && s.width==='206px';
-      }).length;
+      const flyout=document.querySelectorAll('[data-yunji-history-flyout]').length;
       return {
         header:hdr?.innerText?.replace(/\\n+/g,' | ').slice(0,120)||null,
         round, flyout,
@@ -140,50 +138,75 @@ def main():
     check("04.open-session", "神经内科数据分析" in (s.get("header") or ""), s.get("header"))
     shot("04-session-open")
 
-    # 5. History rail: always visible, right-aligned human dialogue with dashes
+    # 5. History rail idle: only dashes, one per utterance in this session
     d = js("""(() => {
       const r=document.querySelector('[data-yunji-history-rail]');
       const b=r?.getBoundingClientRect();
+      const anchors=[...document.querySelectorAll('[data-yunji-history-anchor]')];
       return {
         rail:!!r && r.offsetParent!==null,
         top:b?Math.round(b.top):null, right:b?Math.round(innerWidth-b.right):null,
-        height:b?Math.round(b.height):null,
-        title:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='最近提问'),
-        tab:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次'),
-        dashes:[...document.querySelectorAll('div')].filter(x=>{const s=getComputedStyle(x);
+        height:b?Math.round(b.height):null, width:b?Math.round(b.width):null,
+        anchors:anchors.length,
+        dashes:anchors.filter(a=>{const s=getComputedStyle(a);
           return s.width==='10px'&&parseFloat(s.height)<=2.5;}).length,
-        align:(()=>{const row=document.querySelector('[data-yunji-rail-row]');
-          const p=row?.querySelector('p,span,div'); return p?getComputedStyle(p).textAlign:null;})(),
+        bold:anchors.filter(a=>parseFloat(getComputedStyle(a).height)>=2).length,
+        flyout:!!document.querySelector('[data-yunji-history-flyout]'),
+        recent:[...document.querySelectorAll('span,p')].some(e=>e.textContent?.trim()==='最近提问'),
+        tab:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='本会话轮次'),
       };
     })()""")
-    check("05.flyout-recent", d.get("rail") and (d.get("top") or 999) <= 140
-          and (d.get("top") or 999) < 200
-          and (d.get("right") or 999) <= 24 and (d.get("height") or 0) >= 200
-          and d.get("title") and d.get("tab") and (d.get("dashes") or 0) >= 3
-          and d.get("align") == "right", d)
-    shot("05-flyout-recent")
+    check("05.rail-idle-dashes-only", d.get("rail") and not d.get("flyout")
+          and not d.get("recent") and not d.get("tab")
+          and (d.get("anchors") or 0) >= 3 and d.get("anchors") == d.get("dashes")
+          and (d.get("bold") or 0) >= 1 and (d.get("width") or 999) <= 48
+          and (d.get("top") or 999) <= 140 and (d.get("right") or 999) <= 24
+          and (d.get("height") or 0) >= 200, d)
+    shot("05-rail-idle")
 
-    # 6. Flyout: current-session rounds
-    click_text("本会话轮次", "span")
-    time.sleep(0.6)
+    # 6. Hover the dash column -> one flyout listing ALL current-session dialogue
+    ab(["hover", "[data-yunji-history-anchors]"])
+    time.sleep(0.8)
     d = js("""(() => {
-      const dashes=[...document.querySelectorAll('div')].filter(x=>{const s=getComputedStyle(x);
-        return s.width==='10px'&&parseFloat(s.height)<=2.5;});
-      return {rows:dashes.length, texts:dashes.slice(0,4).map(x=>x.parentElement?.innerText?.slice(0,40))};
+      const f=document.querySelector('[data-yunji-history-flyout]');
+      const rows=[...document.querySelectorAll('[data-yunji-history-row]')];
+      const txt=rows[0]?.querySelector('p');
+      const dash=rows[0]?.lastElementChild;
+      const anchor=document.querySelector('[data-yunji-history-anchor]');
+      return {
+        flyout:!!f && f.offsetParent!==null, rows:rows.length,
+        anchors:document.querySelectorAll('[data-yunji-history-anchor]').length,
+        radius:f?getComputedStyle(f).borderRadius:null,
+        align:txt?getComputedStyle(txt).textAlign:null,
+        texts:rows.slice(0,3).map(x=>x.innerText?.slice(0,40)),
+        bold:rows.filter(x=>[...x.querySelectorAll('*')].some(e=>e.children.length===0
+          && getComputedStyle(e).fontWeight==='500')).length,
+        dashX:dash?Math.round(innerWidth-dash.getBoundingClientRect().right):null,
+        anchorX:anchor?Math.round(innerWidth-anchor.getBoundingClientRect().right):null,
+        dashY:dash?Math.round(dash.getBoundingClientRect().top):null,
+        anchorY:anchor?Math.round(anchor.getBoundingClientRect().top):null,
+      };
     })()""")
-    check("06.flyout-rounds", (d.get("rows") or 0) >= 1, d)
-    shot("06-flyout-rounds")
+    check("06.hover-lists-all-dialogue", d.get("flyout") and (d.get("rows") or 0) >= 3
+          and d.get("rows") == d.get("anchors") and d.get("align") == "right"
+          and d.get("radius") == "16px" and (d.get("bold") or 0) >= 1
+          and abs((d.get("dashX") or 0) - (d.get("anchorX") or 0)) <= 2
+          and abs((d.get("dashY") or 0) - (d.get("anchorY") or 0)) <= 3, d)
+    shot("06-history-flyout")
 
-    # 7. Click a round in the flyout -> main pane switches round
-    js("""(() => {
-      const dashes=[...document.querySelectorAll('div')].filter(x=>{const s=getComputedStyle(x);
-        return s.width==='10px'&&parseFloat(s.height)<=2.5;});
-      dashes[dashes.length-1]?.parentElement?.click(); return {ok:true};
-    })()""")
+    # 7. Click the oldest line in the flyout -> main pane focuses round 1
+    click("[data-yunji-history-row]")
     time.sleep(1.2)
     s = state()
     check("07.round-jump", any("第 1 /" in (x or "") for x in (s.get("round") or [])), s.get("round"))
     shot("07-round-jump")
+    ab(["hover", "body"])
+    time.sleep(0.5)
+    d = js("""(() => ({
+      flyout:!!document.querySelector('[data-yunji-history-flyout]'),
+      anchors:document.querySelectorAll('[data-yunji-history-anchor]').length,
+    }))()""")
+    check("07.hover-away-closes-flyout", not d.get("flyout") and (d.get("anchors") or 0) >= 3, d)
 
     # 8. Round bar: next round, then show all
     click_text("下一轮", "button")
@@ -215,20 +238,21 @@ def main():
     check("10.jump-report", s.get("tiptap") and (s.get("reportLen") or 0) > 100, s)
     shot("10-report")
 
-    # 11. Locale switch: flyout copy in English
+    # 11. Locale switch: no Chinese leak, rail label translated, dashes intact
     click_text("EN", "button")
     time.sleep(1.2)
     ab(["reload"])
     time.sleep(3)
     d = js("""(() => ({
       lang:localStorage.getItem('i18nextLng'),
-      title:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='Recent questions'),
-      tab:[...document.querySelectorAll('span')].some(e=>e.textContent?.trim()==='Current session rounds'),
+      label:document.querySelector('[data-yunji-history-rail]')?.getAttribute('aria-label')||null,
       rail:!!document.querySelector('[data-yunji-history-rail]'),
+      anchors:document.querySelectorAll('[data-yunji-history-anchor]').length,
       zhLeak:document.body.innerText.includes('折叠数据源'),
     }))()""")
-    check("11.en-locale", d.get("title") and d.get("tab") and d.get("rail") and not d.get("zhLeak"), d)
-    shot("11-en-flyout")
+    check("11.en-locale", d.get("lang") == "en" and d.get("label") == "Session conversation history"
+          and d.get("rail") and (d.get("anchors") or 0) >= 3 and not d.get("zhLeak"), d)
+    shot("11-en-rail")
     ab(["press", "Escape"])
     d = js("""(() => {const r=document.querySelector('[data-yunji-history-rail]');
       return {visible:!!r && r.offsetParent!==null};})()""")
@@ -283,7 +307,20 @@ def main():
         time.sleep(12)
         s = state()
         check("12.after-run-stable", (s.get("items") or 0) > 0, s)
+        # A newly asked question becomes a new dash + a new dialogue line.
+        ab(["hover", "[data-yunji-history-anchors]"])
+        time.sleep(0.6)
+        d = js("""(() => ({
+          rows:[...document.querySelectorAll('[data-yunji-history-row]')].map(x=>x.innerText),
+          anchors:document.querySelectorAll('[data-yunji-history-anchor]').length,
+        }))()""")
+        # Same question text may already exist from an earlier run; the rail
+        # de-duplicates by text, so assert the live question IS in the history.
+        check("12.new-question-in-history", (d.get("anchors") or 0) >= 4
+              and any("用一句话总结当前会话的数据内容" in (x or "") for x in (d.get("rows") or [])),
+              "anchors=%s rows=%s" % (d.get("anchors"), (d.get("rows") or [])[:2]))
         shot("13-after-run")
+        ab(["hover", "body"])
 
     errs = ab(["console", "--json"]).stdout
     report = {"results": RESULTS, "screenshots": SHOTS,

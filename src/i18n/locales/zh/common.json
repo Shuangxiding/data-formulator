@@ -6,6 +6,10 @@
     "tabRounds": "本会话轮次",
     "emptyRounds": "当前会话暂无轮次"
   },
+  "sessionHistory": {
+    "label": "本会话对话历史",
+    "empty": "暂无对话"
+  },
   "threadView": {
     "fallbackTitle": "云集",
     "collapseSources": "折叠数据源",

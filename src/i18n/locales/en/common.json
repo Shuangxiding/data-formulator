@@ -6,6 +6,10 @@
     "tabRounds": "Current session rounds",
     "emptyRounds": "No rounds in this session"
   },
+  "sessionHistory": {
+    "label": "Session conversation history",
+    "empty": "No conversation yet"
+  },
   "threadView": {
     "fallbackTitle": "Yunji",
     "collapseSources": "Hide data sources",

@@ -1077,7 +1077,7 @@ export const DataFormulatorFC = ({ }) => {
     </Box>;
     
     return (
-        <Box sx={{ display: 'block', width: "100%", height: '100%', position: 'relative', boxSizing: 'border-box', pr: '230px' }}>
+        <Box sx={{ display: 'block', width: "100%", height: '100%', position: 'relative', boxSizing: 'border-box', pr: '44px' }}>
             {activeWorkspace?.readOnly && (
                 <Alert severity="warning" sx={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 1200, maxWidth: 720 }}>
                     {t('workspace.expiredReadOnly', 'This temporary session has expired on the server. You are viewing a read-only browser snapshot.')}

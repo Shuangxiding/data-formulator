@@ -1,4 +1,4 @@
-// Yunji session-view state shared by the thread pane and the history flyout.
+// Yunji session-view state shared by the thread pane and the history rail.
 //
 // Design doc §6 originally proposed five dfSlice fields. We deliberately keep
 // this in a tiny external store instead: dfSlice is persisted by redux-persist
@@ -21,9 +21,9 @@ export interface YunjiSessionViewState {
     focusedTurnKey: string | null;
     /** "Show all rounds" overrides focus mode for the current view. */
     focusExpanded: boolean;
-    /** Reserved: history was a click-to-open flyout; the rail is now permanent. */
+    /** Reserved: kept for callers of the old click-to-open flyout. */
     historyOpen: boolean;
-    /** Current session's rounds, newest last, for the flyout's round mode. */
+    /** Current session's rounds, newest last (thread pane focus navigation). */
     rounds: YunjiRoundInfo[];
     /** Index into `rounds` of the visible round, -1 when no round is focused. */
     focusedRoundIndex: number;

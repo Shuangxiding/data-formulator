@@ -1,25 +1,31 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-// Yunji right-hand history rail — an always-visible, right-aligned column of
-// the user's own questions, modelled on the WorkBuddy history rail (a short
-// horizontal dash per utterance, current one bold). No trigger button, no
-// click-away, no Esc dismiss: the history is simply always on screen.
-// Questions are recorded in localStorage so the list survives session switches
-// and page reloads without touching redux-persist state. Clicking an entry asks
-// the sidebar to open the owning workspace; the thread view focuses the
-// matching round when possible.
+// Yunji right-hand conversation history, modelled on the WorkBuddy rail.
 //
-// Backfill: saved workspaces carry the user's original prompts inside their
-// persisted state (derive triggers, clarify turns, report prompts, data-loading
-// chat). On mount we read those read-only through /api/sessions/load and merge
-// them into the list, so sessions created before this rail existed still
-// show up. This never calls loadWorkspace() — that helper hydrates table
-// previews and bumps the workspace-load generation, which would disturb the
-// currently open session.
+// The rail has exactly two states:
+//   1. Idle (always on screen): a slim right-aligned column of short horizontal
+//      dashes — one dash per user utterance in the CURRENT session, oldest at
+//      the top. The current utterance has a bold dark dash. No text, no title,
+//      no trigger button, nothing to dismiss.
+//   2. Hover: moving the pointer onto the dash column opens a rounded flyout
+//      that lists ALL of the current session's human dialogue at once, from top
+//      to bottom and right-aligned, each line ending in its own dash at exactly
+//      the same x as the idle dashes. Moving off closes the flyout; the dashes
+//      remain. Clicking a line focuses the matching round in the thread pane.
+//
+// This is deliberately NOT a "recent questions" list and NOT a workspace /
+// session switcher: the scope is the whole conversation history of the session
+// that is currently open. Messages come from the live redux state (the same
+// persisted shape the workspace saver writes), so a session created before this
+// rail existed is fully represented without any backfill network calls.
+// localStorage live records only supply accurate timestamps for fresh messages.
+//
+// Backfill helpers below are kept for other callers and for the cross-session
+// navigation bridge; the rail itself no longer depends on them.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Box, Tooltip, Typography, useTheme } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -28,15 +34,21 @@ import { store } from '../app/store';
 import { textVar } from '../app/layout';
 import { apiRequest } from '../app/apiClient';
 import { getUrls } from '../app/utils';
-import { loadWorkspace, onWorkspaceListChanged, WorkspaceLoadSupersededError } from '../app/workspaceService';
+import { loadWorkspace, WorkspaceLoadSupersededError } from '../app/workspaceService';
 import { dfActions } from '../app/dfSlice';
 import { setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 
 const STORAGE_KEY = 'yunji.recentQuestions';
 const REMOVED_KEY = 'yunji.removedRecentQuestions';
-const MAX_ITEMS = 30;
-const MAX_REMOVED = 300;
+const MAX_ITEMS = 200;
 const BACKFILL_THROTTLE_MS = 30_000;
+/** Width of the always-on dash column; also the right gutter of the flyout. */
+const ANCHOR_WIDTH = 26;
+const FLYOUT_WIDTH = 360;
+/** Shared row height keeps idle dashes and flyout lines on the same y. */
+const ROW_HEIGHT = 40;
+/** Cap the rail so a pathological session cannot produce thousands of DOM rows. */
+const MAX_RAIL_ITEMS = 200;
 
 export interface RecentQuestion {
     id: string;
@@ -85,14 +97,6 @@ function readRemoved(): Set<string> {
     } catch {
         return new Set();
     }
-}
-
-function addRemoved(item: RecentQuestion) {
-    try {
-        const removed = readRemoved();
-        removed.add(keyOf(item.sessionId, item.text));
-        localStorage.setItem(REMOVED_KEY, JSON.stringify([...removed].slice(-MAX_REMOVED)));
-    } catch { /* best-effort */ }
 }
 
 /** Stable id so repeated backfills never churn the current-item highlight. */
@@ -148,9 +152,10 @@ let backfillInFlight: Promise<void> | null = null;
 let lastBackfillAt = 0;
 
 /**
- * Merge questions from previously saved workspaces into the flyout.
+ * Merge questions from previously saved workspaces into localStorage.
  * Pure front-end: only GET /api/sessions/list and POST /api/sessions/load
  * (read-only), no redux writes, no workspaceLoadGeneration side effects.
+ * Kept for compatibility with other callers; the rail no longer needs it.
  */
 export function backfillRecentQuestions(force = false): Promise<void> {
     if (backfillInFlight) return backfillInFlight;
@@ -202,7 +207,7 @@ export function backfillRecentQuestions(force = false): Promise<void> {
                 .slice(0, MAX_ITEMS);
             writeItems(next);
             window.dispatchEvent(new CustomEvent('yunji:question-list-changed'));
-        } catch { /* backfill is best-effort; never break the flyout */ }
+        } catch { /* backfill is best-effort; never break the rail */ }
     })().finally(() => { backfillInFlight = null; });
     return backfillInFlight;
 }
@@ -236,10 +241,9 @@ export function recordRecentQuestion(text: string) {
 }
 
 /**
- * Always-mounted navigation bridge. The sidebar's open-history handler only
- * exists once a workspace is open, but the flyout also renders on the landing
- * page — so switching to an owning session must not depend on the sidebar.
- * Mounted next to <RecentQuestions /> at the top level.
+ * Always-mounted navigation bridge. Kept for cross-session jumps triggered
+ * outside the rail (e.g. the sidebar or navigation checks); the rail itself
+ * only ever focuses a round inside the current session.
  */
 export const RecentQuestionNavigator: React.FC = () => {
     useEffect(() => {
@@ -278,50 +282,52 @@ export const RecentQuestionNavigator: React.FC = () => {
     return null;
 };
 
+interface DialogueLine {
+    id: string;
+    text: string;
+    ts: number;
+}
+
+/** Stable id for a line of human dialogue. */
+function lineId(text: string): string {
+    let h = 5381;
+    for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+    return `dl-${(h >>> 0).toString(36)}`;
+}
+
 /**
- * Always-visible right-hand history rail.
+ * WorkBuddy-style conversation history rail.
  *
- * The earlier implementation was a bottom-right trigger button + click-to-open
- * flyout. The three-view design asks for the history to be permanently shown
- * on the right, like WorkBuddy: a column of the user's own utterances ("人的
- * 对话"), right-aligned, each row ending in a short horizontal dash ("横线")
- * that doubles as a conversation anchor. The current utterance is bold with a
- * solid dark dash. No hiding, no trigger, no click-away, no Esc dismiss.
+ * The idle state IS the design: a column of dashes, one per user utterance in
+ * the open session, with the current one bold. Dialogue text only appears when
+ * the pointer enters the dash column, in a single rounded flyout that lists
+ * the whole history at once — no tabs, no "recent" subset, no session list.
  */
 export const RecentQuestions: React.FC = () => {
     const theme = useTheme();
     const { t } = useTranslation();
-    const activeWorkspace = useSelector((state: DataFormulatorState) => state.activeWorkspace);
-    const [items, setItems] = useState<RecentQuestion[]>(() => readItems());
-    // Shared with the thread pane (design doc §6 state layer).
-    const rounds = useYunjiSessionView(s => s.rounds);
-    const focusedTurnKey = useYunjiSessionView(s => s.focusedTurnKey);
-    // Two readings of the design doc: cross-session recent questions (default,
-    // matches the WorkBuddy screenshot) and the current session's rounds.
-    const [mode, setMode] = useState<'recent' | 'rounds'>('recent');
-    const [hovered, setHovered] = useState<string | null>(null);
-    // The thread pane reports which round it is showing so the rail can
-    // highlight the matching question instead of just the newest one.
+    const state = useSelector((s: DataFormulatorState) => s);
+    const sessionId = state.activeWorkspace?.id ?? null;
+    const [liveItems, setLiveItems] = useState<RecentQuestion[]>(() => readItems());
+    const [open, setOpen] = useState(false);
+    // The thread pane reports which round it is showing so the dash column can
+    // highlight the matching line instead of always the newest one.
     const [focusedText, setFocusedText] = useState<string | null>(null);
+    const focusedTurnKey = useYunjiSessionView(s => s.focusedTurnKey);
+    const focusExpanded = useYunjiSessionView(s => s.focusExpanded);
+    // Published by the thread pane; maps each focused round to its ThreadEntry
+    // key so a click on any line can drive the main pane directly.
+    const rounds = useYunjiSessionView(s => s.rounds);
 
-    // Keep the list in sync when another component records a question or
-    // removes one (same-tab event, no storage event needed).
+    // Keep fresh timestamps in sync when another component records a question.
     useEffect(() => {
-        const sync = () => setItems(readItems());
+        const sync = () => setLiveItems(readItems());
         window.addEventListener('yunji:question-list-changed', sync);
         window.addEventListener('storage', sync);
         return () => {
             window.removeEventListener('yunji:question-list-changed', sync);
             window.removeEventListener('storage', sync);
         };
-    }, []);
-
-    // Fill in questions from sessions saved before the rail existed.
-    // Delayed so the first paint / initial workspace load wins the network.
-    useEffect(() => {
-        const timer = window.setTimeout(() => { void backfillRecentQuestions(); }, 1200);
-        const unsub = onWorkspaceListChanged(() => { void backfillRecentQuestions(); });
-        return () => { window.clearTimeout(timer); unsub(); };
     }, []);
 
     useEffect(() => {
@@ -331,160 +337,169 @@ export const RecentQuestions: React.FC = () => {
         return () => window.removeEventListener('yunji:turn-focused', sync);
     }, []);
 
-    const currentId = useMemo(() => {
-        const focusMatch = focusedText
-            ? items.find(i => i.text === focusedText || focusedText.includes(i.text.slice(0, 18)))
-            : null;
-        return focusMatch?.id
-            ?? items.find(i => i.sessionId && i.sessionId === activeWorkspace?.id)?.id;
-    }, [items, activeWorkspace?.id, focusedText]);
-
-    const handleSelect = useCallback((item: RecentQuestion) => {
-        const detail = { sessionId: item.sessionId, text: item.text, ts: item.ts };
-        // Legacy live items have no owning workspace: locate within the
-        // current thread instead of asking the sidebar to switch sessions.
-        if (!item.sessionId) {
-            window.dispatchEvent(new CustomEvent('yunji:focus-history', { detail }));
-            return;
+    // Full human-dialogue history of the CURRENT session, oldest first.
+    // Live redux state is authoritative; localStorage records only refine the
+    // timestamps of messages submitted during this browser session.
+    const lines = useMemo<DialogueLine[]>(() => {
+        const byText = new Map<string, DialogueLine>();
+        const add = (text: string, ts: number) => {
+            const s = (text || '').trim();
+            if (!s) return;
+            const id = lineId(s);
+            const prev = byText.get(s);
+            if (!prev || ts > prev.ts) byText.set(s, { id, text: s, ts });
+        };
+        for (const q of extractQuestions(state, sessionId ?? '')) add(q.text, q.ts);
+        for (const item of liveItems) {
+            if (item.sessionId === sessionId || (!item.sessionId && !sessionId)) {
+                add(item.text, item.ts);
+            }
         }
-        window.dispatchEvent(new CustomEvent('yunji:open-history', { detail }));
-    }, []);
+        const sorted = [...byText.values()].sort((a, b) => a.ts - b.ts);
+        return sorted.slice(-MAX_RAIL_ITEMS);
+    }, [state, sessionId, liveItems]);
 
-    // Round mode drives the main pane directly through shared state —
-    // no workspace reload, no scroll-only fallback.
-    const handleSelectRound = useCallback((key: string) => {
-        setYunjiSessionView({ focusedTurnKey: key, focusExpanded: false });
-    }, []);
+    const currentText = useMemo(() => {
+        // Only honour a focused round when focus mode is actually active.
+        if (!focusedTurnKey || focusExpanded || !focusedText) return null;
+        const match = lines.find(l => l.text === focusedText
+            || focusedText.includes(l.text.slice(0, 18))
+            || l.text.includes(focusedText.slice(0, 18)));
+        return match?.text ?? null;
+    }, [focusedTurnKey, focusExpanded, focusedText, lines]);
 
-    const handleRemove = useCallback((id: string, e: React.MouseEvent) => {
-        e.stopPropagation();
-        const current = readItems();
-        const target = current.find(i => i.id === id);
-        if (target) addRemoved(target);
-        const next = current.filter(i => i.id !== id);
-        writeItems(next);
-        setItems(next);
-        window.dispatchEvent(new CustomEvent('yunji:question-list-changed'));
-    }, []);
+    const currentId = useMemo(() => {
+        if (currentText) return lineId(currentText);
+        return lines.length ? lines[lines.length - 1].id : null;
+    }, [currentText, lines]);
+
+    const focusLine = useCallback((line: DialogueLine) => {
+        // Prefer an exact round key from the shared view state: the thread
+        // pane resolved which ThreadEntry owns each round, so no text guessing.
+        if (rounds.length) {
+            const needle = line.text.slice(0, 18);
+            const matched = rounds.find(r => r.text === line.text
+                || line.text.includes(r.text.slice(0, 18)) || r.text.includes(needle));
+            let key: string | null = matched?.key ?? null;
+            if (!key) {
+                // Both lists are chronological; distribute unmatched messages
+                // (clarify turns, report prompts, chat) across the rounds.
+                const idx = Math.max(0, lines.findIndex(l => l.id === line.id));
+                const pos = Math.min(rounds.length - 1,
+                    Math.floor(idx * rounds.length / Math.max(1, lines.length)));
+                key = rounds[pos]?.key ?? null;
+            }
+            if (key) {
+                setYunjiSessionView({ focusedTurnKey: key, focusExpanded: false });
+                return;
+            }
+        }
+        // Classic view / no published rounds: fall back to text-based focus.
+        window.dispatchEvent(new CustomEvent('yunji:focus-history', {
+            detail: { text: line.text, ts: line.ts, sessionId },
+        }));
+    }, [sessionId, rounds, lines]);
 
     const borderColor = theme.palette.divider;
     const surface = theme.palette.background.paper;
-    const panelTitle = t('recentQuestions.title', { defaultValue: 'Recent questions' });
+    const railLabel = t('sessionHistory.label', { defaultValue: 'Session conversation history' });
 
-    interface RailRow {
-        id: string;
-        text: string;
-        isCurrent: boolean;
-        onSelect: () => void;
-        removable: boolean;
-    }
-    const rows: RailRow[] = mode === 'rounds'
-        ? [...rounds].reverse().map(r => ({
-            id: r.key,
-            text: r.text,
-            isCurrent: r.key === focusedTurnKey,
-            onSelect: () => handleSelectRound(r.key),
-            removable: false,
-        }))
-        : items.map(item => ({
-            id: item.id,
-            text: item.text,
-            isCurrent: item.id === currentId,
-            onSelect: () => handleSelect(item),
-            removable: true,
-        }));
+    const dash = (isCurrent: boolean) => ({
+        width: 10,
+        height: isCurrent ? 2 : 1.5,
+        flexShrink: 0 as const,
+        bgcolor: isCurrent ? theme.palette.text.primary : theme.palette.text.disabled,
+        borderRadius: '1px',
+    });
 
     return (
         <Box
             data-yunji-history-rail=""
-            aria-label={panelTitle}
+            data-yunji-history-session={sessionId ?? ''}
+            aria-label={railLabel}
+            onMouseEnter={() => setOpen(true)}
+            onMouseLeave={() => setOpen(false)}
             sx={{
                 position: 'absolute',
                 right: 12,
                 top: 56,
                 bottom: 12,
-                width: 206,
+                width: open ? FLYOUT_WIDTH : ANCHOR_WIDTH,
                 zIndex: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                bgcolor: surface,
-                border: `1px solid ${borderColor}`,
-                borderRadius: '12px',
-                px: 1.25,
-                py: 1,
-                overflow: 'hidden',
-                boxShadow: 'none',
             }}
         >
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.75, pb: 0.75, flexShrink: 0 }}>
-                <Typography component="span" onClick={() => setMode('recent')} sx={{
-                    fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
-                    fontWeight: mode === 'recent' ? 500 : 400,
-                    color: mode === 'recent' ? 'text.primary' : 'text.disabled',
-                    '&:hover': { color: 'text.primary' },
-                }}>{panelTitle}</Typography>
-                <Typography component="span" sx={{ fontSize: textVar.xxs, color: 'text.disabled' }}>·</Typography>
-                <Typography component="span" onClick={() => setMode('rounds')} sx={{
-                    fontSize: textVar.xxs, cursor: 'pointer', whiteSpace: 'nowrap',
-                    fontWeight: mode === 'rounds' ? 500 : 400,
-                    color: mode === 'rounds' ? 'text.primary' : 'text.disabled',
-                    '&:hover': { color: 'text.primary' },
-                }}>{t('recentQuestions.tabRounds', { defaultValue: 'Current session rounds' })}</Typography>
+            {/* Idle: one dash per utterance. Always visible, never dismissed. */}
+            <Box
+                data-yunji-history-anchors=""
+                sx={{
+                    position: 'absolute', right: 0, top: 0, bottom: 0,
+                    width: ANCHOR_WIDTH,
+                    borderRight: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
+                    display: 'flex', flexDirection: 'column', alignItems: 'stretch',
+                    overflowY: 'auto', overflowX: 'hidden',
+                    scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' },
+                    pt: '13px', pb: '13px',
+                }}
+            >
+                {lines.map(line => (
+                    <Box key={line.id} sx={{
+                        height: ROW_HEIGHT, flexShrink: 0, display: 'flex',
+                        alignItems: 'center', justifyContent: 'flex-end', pr: '6px',
+                    }}>
+                        <Box
+                            data-yunji-history-anchor={line.id}
+                            onClick={() => focusLine(line)}
+                            sx={{ ...dash(line.id === currentId), cursor: 'pointer' }}
+                        />
+                    </Box>
+                ))}
             </Box>
 
-            {/* The thin right rule ties the per-row dashes into a WorkBuddy-like
-                anchor rail; the list itself owns the vertical scroll. */}
-            <Box sx={{
-                flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden',
-                borderRight: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
-                pr: 0.75,
-            }}>
-                {rows.length === 0 ? (
-                    <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
-                        {mode === 'rounds'
-                            ? t('recentQuestions.emptyRounds', { defaultValue: 'No rounds in this session' })
-                            : t('recentQuestions.empty', { defaultValue: 'No recent questions' })}
-                    </Typography>
-                ) : rows.map(row => {
-                    const isHovered = hovered === row.id;
-                    return (
-                        <Box
-                            key={row.id}
-                            data-yunji-rail-row={row.id}
-                            onClick={row.onSelect}
-                            onMouseEnter={() => setHovered(row.id)}
-                            onMouseLeave={() => setHovered(null)}
-                            sx={{
-                                display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
-                                gap: 1, py: 0.75, cursor: 'pointer', borderRadius: '6px', px: 0.5,
-                                '&:hover': { bgcolor: theme.palette.action.hover },
-                            }}
-                        >
-                            <Typography noWrap sx={{
-                                fontSize: textVar.xs, flex: 1, minWidth: 0, textAlign: 'right',
-                                fontWeight: row.isCurrent ? 500 : 400,
-                                color: row.isCurrent ? 'text.primary' : 'text.secondary',
-                            }}>{row.text}</Typography>
-                            <Tooltip title={row.removable && isHovered
-                                ? t('recentQuestions.remove', { defaultValue: 'Remove from history' }) : ''} placement="left">
-                                <Box
-                                    onClick={row.removable && isHovered ? (e) => handleRemove(row.id, e) : undefined}
-                                    sx={{
-                                        width: 10,
-                                        height: row.isCurrent ? 2 : (isHovered ? 2 : 1.5),
-                                        flexShrink: 0,
-                                        bgcolor: row.isCurrent
-                                            ? theme.palette.text.primary
-                                            : theme.palette.text.disabled,
-                                        borderRadius: '1px',
-                                        cursor: row.removable && isHovered ? 'pointer' : 'default',
-                                    }}
-                                />
-                            </Tooltip>
-                        </Box>
-                    );
-                })}
-            </Box>
+            {/* Hover: all human dialogue, one pass, right-aligned, each line
+                ending in its dash at the same x as the idle column. */}
+            {open && (
+                <Box
+                    data-yunji-history-flyout=""
+                    sx={{
+                        position: 'absolute', right: 0, top: 0, bottom: 0,
+                        width: FLYOUT_WIDTH,
+                        bgcolor: surface,
+                        border: `1px solid ${borderColor}`,
+                        borderRadius: '16px',
+                        boxSizing: 'border-box',
+                        pl: 2, pr: '5px', py: 1.5,
+                        overflowY: 'auto',
+                    }}
+                >
+                    {lines.length === 0 ? (
+                        <Typography sx={{ fontSize: textVar.xs, color: 'text.disabled', textAlign: 'right', py: 1 }}>
+                            {t('sessionHistory.empty', { defaultValue: 'No conversation yet' })}
+                        </Typography>
+                    ) : lines.map(line => {
+                        const isCurrent = line.id === currentId;
+                        return (
+                            <Box
+                                key={line.id}
+                                data-yunji-history-row={line.id}
+                                onClick={() => focusLine(line)}
+                                sx={{
+                                    display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
+                                    gap: 1.25, minHeight: ROW_HEIGHT, pl: 0.5, cursor: 'pointer',
+                                    borderRadius: '6px',
+                                    '&:hover': { bgcolor: theme.palette.action.hover },
+                                }}
+                            >
+                                <Typography noWrap sx={{
+                                    fontSize: textVar.lg, flex: 1, minWidth: 0, textAlign: 'right',
+                                    fontWeight: isCurrent ? 500 : 400,
+                                    color: isCurrent ? 'text.primary' : 'text.secondary',
+                                }}>{line.text}</Typography>
+                                <Box sx={dash(isCurrent)} />
+                            </Box>
+                        );
+                    })}
+                </Box>
+            )}
         </Box>
     );
 };
