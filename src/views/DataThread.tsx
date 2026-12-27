@@ -114,7 +114,8 @@ const isMinimalThreadView = () => {
  *  When `resetKey` changes (e.g. the active step transitions from "thinking"
  *  to "running code"), the anchor is reset to *now* so the timer reflects
  *  the duration of the **current** action rather than the cumulative wait. */
-const LiveStatus: React.FC<{ startTime?: number; resetKey?: string }> = ({ startTime, resetKey }) => {
+const LiveStatus: React.FC<{ startTime?: number; resetKey?: string; emphasis?: boolean }> = ({ startTime, resetKey, emphasis = false }) => {
+    const theme = useTheme();
     const anchorRef = useRef(startTime ?? Date.now());
     const lastResetKeyRef = useRef(resetKey);
     if (startTime != null && anchorRef.current !== startTime && resetKey === lastResetKeyRef.current) {
@@ -134,11 +135,11 @@ const LiveStatus: React.FC<{ startTime?: number; resetKey?: string }> = ({ start
         ? `${secs}s`
         : `${Math.floor(secs / 60)}m${secs % 60}s`;
     return (
-        <Typography component="span" sx={{
-            fontSize: textVar.xxs,
-            color: 'text.disabled',
+        <Typography component="span" data-yunji-live-timer={emphasis ? 'true' : undefined} sx={{
+            fontSize: emphasis ? 13 : textVar.xxs,
+            color: emphasis ? theme.palette.text.secondary : 'text.disabled',
             fontVariantNumeric: 'tabular-nums',
-            ml: '6px',
+            ml: emphasis ? '8px' : '6px',
             flexShrink: 0,
             whiteSpace: 'nowrap',
         }}>
@@ -153,24 +154,25 @@ const LiveStatus: React.FC<{ startTime?: number; resetKey?: string }> = ({ start
  *  ThinkingBanner — rather than right-flushed in a separate column.
  *  The timer resets whenever the active step changes so it shows the time
  *  spent on the **current** action, not the cumulative wait. */
-export const ThinkingStepsBanner = (steps: string[], sx?: SxProps, startTime?: number, active: boolean = true) => {
+export const ThinkingStepsBanner = (steps: string[], sx?: SxProps, startTime?: number, active: boolean = true, emphasis: boolean = false) => {
     const activeStep = steps.length > 0 ? steps[steps.length - 1] : '';
     return (
         <Box sx={{ ...sx }}>
             <PlanStepsView
                 steps={steps}
                 activeLastStep={active}
-                trailing={startTime != null ? <LiveStatus startTime={startTime} resetKey={activeStep} /> : undefined}
+                emphasis={emphasis}
+                trailing={startTime != null ? <LiveStatus startTime={startTime} resetKey={activeStep} emphasis={emphasis} /> : undefined}
             />
         </Box>
     );
 };
 
 /** Simple single-message thinking banner (used when no step breakdown is available). */
-export const ThinkingBanner = (message: string, sx?: SxProps, active: boolean = true, showTimer: boolean = false, startTime?: number) => {
+export const ThinkingBanner = (message: string, sx?: SxProps, active: boolean = true, showTimer: boolean = false, startTime?: number, emphasis: boolean = false) => {
     return (
         <Box sx={{
-            display: 'flex', alignItems: 'center', gap: '4px',
+            display: 'flex', alignItems: 'center', gap: emphasis ? '8px' : '4px',
             position: 'relative', overflow: 'hidden',
             ...(active ? {
                 '&::before': {
@@ -188,10 +190,11 @@ export const ThinkingBanner = (message: string, sx?: SxProps, active: boolean = 
             } : {}),
             ...sx,
         }}>
-            <Typography variant="body2" sx={{ fontSize: textVar.xxs, color: 'text.secondary' }}>
+            {emphasis && <AutoAwesomeIcon sx={{ width: 15, height: 15, flexShrink: 0, color: 'primary.main', opacity: 0.8 }} />}
+            <Typography variant="body2" sx={{ fontSize: emphasis ? 15 : textVar.xxs, lineHeight: emphasis ? 1.6 : undefined, color: 'text.secondary' }}>
                 {message}
             </Typography>
-            {showTimer && <LiveStatus startTime={startTime} resetKey={message} />}
+            {showTimer && <LiveStatus startTime={startTime} resetKey={message} emphasis={emphasis} />}
         </Box>
     );
 };
@@ -821,7 +824,7 @@ let SingleThreadGroupView: FC<{
     });
 
     // Build a flat sequence of timeline items: [trigger, table, charts, trigger, table, charts, ...]
-    type TimelineItem = { key: string; element: React.ReactNode; type: 'used-table' | 'trigger' | 'table' | 'chart' | 'leaf-trigger' | 'leaf-table' | 'artifact' | 'merge'; highlighted: boolean; tableId?: string; chartType?: string; isRunning?: boolean; isClarifying?: boolean; isCompleted?: boolean; interactionEntry?: InteractionEntry; reportId?: string; stepLabel?: string; gutterIcon?: React.ReactNode; chatRole?: 'user' | 'assistant' | 'process' | 'artifact' };
+    type TimelineItem = { key: string; element: React.ReactNode; type: 'used-table' | 'trigger' | 'table' | 'chart' | 'leaf-trigger' | 'leaf-table' | 'artifact' | 'merge'; highlighted: boolean; tableId?: string; chartType?: string; isRunning?: boolean; isClarifying?: boolean; isCompleted?: boolean; interactionEntry?: InteractionEntry; reportId?: string; stepLabel?: string; gutterIcon?: React.ReactNode; chatRole?: 'user' | 'assistant' | 'process' | 'artifact' | 'thinking' };
     let timelineItems: TimelineItem[] = [];
 
     // Each running/clarifying draft should produce at most ONE banner per
@@ -1021,6 +1024,10 @@ let SingleThreadGroupView: FC<{
         triggerType: 'trigger' | 'leaf-trigger',
         highlighted: boolean,
     ) => {
+        // Chat mode already renders the live row inside the centred dialogue
+        // column (with its own avatar gutter), so the banner drops the in-card
+        // padding and steps up to the assistant prose size.
+        const liveSx = CHAT_MODE ? { px: 0, py: 0.25 } : { px: 1, py: 0.5 };
         const renderSplitByClarity = (
             interaction: InteractionEntry[],
             runningPlan: string | undefined,
@@ -1049,7 +1056,7 @@ let SingleThreadGroupView: FC<{
                     type: triggerType,
                     highlighted,
                     isRunning,
-                    element: ThinkingStepsBanner(planLines, { px: 1, py: 0.5 }, isRunning ? lastUserTs : undefined, isRunning),
+                    element: ThinkingStepsBanner(planLines, liveSx, isRunning ? lastUserTs : undefined, isRunning, CHAT_MODE),
                 });
                 return;
             }
@@ -1089,7 +1096,7 @@ let SingleThreadGroupView: FC<{
                     type: triggerType,
                     highlighted,
                     isRunning: true,
-                    element: ThinkingStepsBanner(planLines, { px: 1, py: 0.5 }, lastUserTs),
+                    element: ThinkingStepsBanner(planLines, liveSx, lastUserTs, true, CHAT_MODE),
                 });
             }
         };
@@ -1135,8 +1142,8 @@ let SingleThreadGroupView: FC<{
                     highlighted,
                     isRunning: true,
                     element: planLines.length > 0
-                        ? ThinkingStepsBanner(planLines, { px: 1, py: 0.5 })
-                        : ThinkingBanner(t('dataThread.working'), { px: 1, py: 0.5 }, true, true),
+                        ? ThinkingStepsBanner(planLines, liveSx, undefined, true, CHAT_MODE)
+                        : ThinkingBanner(t(CHAT_MODE ? 'dataThread.thinking' : 'dataThread.working'), liveSx, true, true, undefined, CHAT_MODE),
                 });
             }
             // Live generating report card: rendered here (after the prompt,
@@ -2189,11 +2196,16 @@ let SingleThreadGroupView: FC<{
     // Roles come from `chatRole` set by the builders; anything without one
     // falls back on the timeline item type. The multi-column / full-history
     // layouts keep the classic rows so their column-height budget stays exact.
-    const chatRoleOf = (it: any): 'user' | 'assistant' | 'process' | 'artifact' => {
+    const chatRoleOf = (it: any): 'user' | 'assistant' | 'process' | 'artifact' | 'thinking' => {
         if (it.chatRole) return it.chatRole;
         if (it.type === 'chart') return 'artifact';
         return 'process';
     };
+
+    // A live run (or an unanswered clarify pause) must never be swallowed by
+    // the folded "analysis done" block — it is the one row the user is waiting
+    // on, so it renders on its own as a thinking line.
+    const isLiveItem = (it: any) => !!(it?.isRunning || it?.isClarifying);
 
     const chatDisplayItems: any[] = (() => {
         if (!CHAT_MODE) return timelineItems;
@@ -2201,9 +2213,9 @@ let SingleThreadGroupView: FC<{
         type Run = { start: number; end: number; items: any[] };
         const runs: Run[] = [];
         for (let i = 0; i < timelineItems.length; i++) {
-            if (roles[i] !== 'process') continue;
+            if (roles[i] !== 'process' || isLiveItem(timelineItems[i])) continue;
             const start = i;
-            while (i + 1 < timelineItems.length && roles[i + 1] === 'process') i++;
+            while (i + 1 < timelineItems.length && roles[i + 1] === 'process' && !isLiveItem(timelineItems[i + 1])) i++;
             runs.push({ start, end: i, items: timelineItems.slice(start, i + 1) });
         }
         if (runs.length === 0) return timelineItems;
@@ -2230,7 +2242,8 @@ let SingleThreadGroupView: FC<{
                 });
             }
             if (skip.has(i)) continue;
-            out.push(timelineItems[i]);
+            const it = timelineItems[i];
+            out.push(isLiveItem(it) ? { ...it, chatRole: 'thinking' } : it);
         }
         return out;
     })();
@@ -2312,6 +2325,25 @@ let SingleThreadGroupView: FC<{
             );
         }
         const role = chatRoleOf(item);
+        if (role === 'thinking') {
+            // Doubao-style live row: assistant avatar + readable thinking line,
+            // left-aligned in the same prose column as the answer that follows.
+            return (
+                <Box key={`chat-row-${item.key}`} data-yunji-chat-row="thinking" data-yunji-live="true"
+                    data-thread-item={item.key} sx={{
+                    width: '100%', minWidth: 0, px: 1, py: 1.25,
+                    display: 'flex', justifyContent: 'flex-start',
+                }}>
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, width: '100%', minWidth: 0 }}>
+                        <Box component="img" src={dfLogo} alt="" aria-hidden="true" sx={{
+                            width: 28, height: 28, borderRadius: '50%', flexShrink: 0, mt: '1px',
+                            objectFit: 'cover', backgroundColor: 'transparent',
+                        }} />
+                        <Box sx={{ flex: 1, minWidth: 0, pt: '2px' }}>{item.element}</Box>
+                    </Box>
+                </Box>
+            );
+        }
         return (
             <Box key={`chat-row-${item.key}`} data-yunji-chat-row={role} data-thread-item={item.key} sx={{
                 width: '100%', minWidth: 0, px: 1,
@@ -3222,6 +3254,13 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                 target = clarifyEls[clarifyEls.length - 1];
             }
 
+            // The live run (pending question + thinking line) outranks any older
+            // selection: keep it — and the question it answers — on screen.
+            if (!target) {
+                const liveEls = container.querySelectorAll<HTMLElement>('[data-yunji-live="true"]');
+                if (liveEls.length > 0) target = liveEls[liveEls.length - 1];
+            }
+
             const selectedKey = selectedItemKeyRef.current;
             if (!target && selectedKey) {
                 const row = container.querySelector<HTMLElement>(`[data-thread-item="${CSS.escape(selectedKey)}"]`);
@@ -3667,15 +3706,66 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
     const focusMode = isMinimalThreadView();
     const focusableIndices: number[] = [];
     allThreadEntries.forEach((e, i) => { if (!e.isShelf) focusableIndices.push(i); });
-    // A live agent run must never be hidden behind a different round.
-    const liveDraftActive = draftNodes.some(d =>
+    // The round a live agent run belongs to. Same ownership order as the
+    // height pass above: the FIRST entry that claims a table (its own chain,
+    // an origin's artifacts, or tables loaded inline with it) renders that
+    // table's conversation — and therefore its running draft.
+    const entryIndexOfHostTable = (() => {
+        const claimed = new Set<string>();
+        const owner = new Map<string, number>();
+        const claim = (id: string, idx: number) => {
+            if (claimed.has(id)) return;
+            claimed.add(id);
+            if (!owner.has(id)) owner.set(id, idx);
+        };
+        const claimLoaded = (hostId: string, idx: number) => {
+            for (const loadedId of loadedTablesByHost.get(hostId) || []) {
+                claim(loadedId, idx);
+                claimLoaded(loadedId, idx);
+            }
+        };
+        allThreadEntries.forEach((entry, idx) => {
+            if (entry.isShelf) return;
+            if (entry.isRootless) { claimLoaded(ROOTLESS_THREAD_ID, idx); return; }
+            if (entry.originTableId) {
+                claim(entry.originTableId, idx);
+                claimLoaded(entry.originTableId, idx);
+            }
+            const lt = entry.leafTable;
+            if (lt) {
+                const triggers = getCachedTriggers(lt);
+                for (const id of [...triggers.map(tp => tp.resultTableId), lt.id]) {
+                    claim(id, idx);
+                    claimLoaded(id, idx);
+                }
+            }
+        });
+        return owner;
+    })();
+    // A live agent run keeps the chat's focused single-column layout and is
+    // pinned to its own round, so the pending question + thinking line stay in
+    // the centred dialogue column (instead of collapsing into the classic
+    // multi-column grid while the run is in flight).
+    const liveDraft = draftNodes.find(d =>
         d.derive?.status === 'running' || d.derive?.status === 'clarifying');
-    const focusActive = focusMode && !focusExpanded && !liveDraftActive
-        && focusableIndices.length > 0;
+    const liveDraftActive = !!liveDraft;
+    const liveDraftHostId = liveDraft ? draftHostOf(liveDraft) : null;
+    const liveDraftEntryIdx = (() => {
+        if (!liveDraftHostId) return -1;
+        if (liveDraftHostId === ROOTLESS_THREAD_ID) {
+            return allThreadEntries.findIndex(e => e.isRootless);
+        }
+        const owner = entryIndexOfHostTable.get(liveDraftHostId);
+        return owner !== undefined ? owner : -1;
+    })();
+    const focusActive = focusMode && !focusExpanded && focusableIndices.length > 0;
     const fallbackIdx = focusableIndices.length
         ? focusableIndices[focusableIndices.length - 1] : -1;
     const focusedIdx = focusActive
         ? (() => {
+            if (liveDraftActive && liveDraftEntryIdx >= 0 && !allThreadEntries[liveDraftEntryIdx]?.isShelf) {
+                return liveDraftEntryIdx;
+            }
             const found = focusedTurnKey
                 ? allThreadEntries.findIndex(e => e.key === focusedTurnKey) : -1;
             return found >= 0 && !allThreadEntries[found]?.isShelf ? found : fallbackIdx;
@@ -3786,6 +3876,32 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
             focusedRoundIndex: focusPos,
         });
     }, [roundSignature, activeWsId, focusedIdx, focusPos]);
+
+    // Pin/unpin the focused round across a live run: when a run starts while
+    // another round is pinned, let go of that pick (the run is pinned above);
+    // when it finishes, pin the round that now owns its result so the new
+    // answer stays on screen instead of snapping back to an older round.
+    const liveHostRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (liveDraftActive) {
+            liveHostRef.current = liveDraftHostId;
+            if (liveDraftEntryIdx >= 0 && focusedTurnKey) {
+                const liveKey = allThreadEntries[liveDraftEntryIdx]?.key;
+                if (liveKey && focusedTurnKey !== liveKey) setFocusedTurnKey(null);
+            }
+            return;
+        }
+        const host = liveHostRef.current;
+        if (!host) return;
+        const idx = host === ROOTLESS_THREAD_ID
+            ? allThreadEntries.findIndex(e => e.isRootless)
+            : (entryIndexOfHostTable.get(host) ?? -1);
+        if (idx < 0) return; // thread not settled yet — retry when it is
+        liveHostRef.current = null;
+        if (!focusMode || focusExpanded) return;
+        const key = allThreadEntries[idx]?.key;
+        if (key && key !== focusedTurnKey) setFocusedTurnKey(key);
+    }, [liveDraftActive, liveDraftHostId, liveDraftEntryIdx, roundSignature, focusedTurnKey, focusExpanded]);
 
     // Keep the flyout's highlighted row aligned with the visible round.
     useEffect(() => {

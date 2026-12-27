@@ -44,7 +44,10 @@ const PlanStepItem: React.FC<{
     step: string;
     showShimmer: boolean;
     trailing?: React.ReactNode;
-}> = ({ step, showShimmer, trailing }) => {
+    /** Chat-mode live row: readable type on the assistant prose baseline
+     *  (same 15px as the answer) instead of the 10px in-card step trace. */
+    emphasis?: boolean;
+}> = ({ step, showShimmer, trailing, emphasis = false }) => {
     const theme = useTheme();
     const [expanded, setExpanded] = useState(false);
     const isChecked = step.startsWith('✓');
@@ -61,11 +64,12 @@ const PlanStepItem: React.FC<{
     const iconColor = isFailed ? alpha(theme.palette.error.main, 0.7)
         : isWarning ? alpha(theme.palette.warning.main, 0.7)
         : isInfo ? alpha(theme.palette.info.main, 0.7)
+        : emphasis && showShimmer ? alpha(theme.palette.primary.main, 0.8)
         : textColor;
 
     return (
         <Box sx={{
-            display: 'flex', alignItems: 'flex-start', gap: '4px',
+            display: 'flex', alignItems: 'flex-start', gap: emphasis ? '8px' : '4px',
             position: 'relative', overflow: 'hidden',
             cursor: 'pointer',
             ...(showShimmer ? {
@@ -85,15 +89,16 @@ const PlanStepItem: React.FC<{
         }}
         onClick={() => setExpanded(prev => !prev)}
         >
-            <IconComp sx={{ width: 10, height: 10, color: iconColor, flexShrink: 0, mt: '2px' }} />
+            <IconComp sx={{ width: emphasis ? 15 : 10, height: emphasis ? 15 : 10, color: iconColor, flexShrink: 0, mt: emphasis ? '4px' : '2px' }} />
             <Typography component="span" sx={{
-                fontSize: textVar.xxs,
+                fontSize: emphasis ? 15 : textVar.xxs,
                 color: textColor,
-                fontStyle: 'italic',
-                lineHeight: 1.4,
+                fontStyle: emphasis ? 'normal' : 'italic',
+                lineHeight: emphasis ? 1.6 : 1.4,
+                letterSpacing: emphasis ? '0.01em' : undefined,
                 ...(!expanded ? {
                     display: '-webkit-box',
-                    WebkitLineClamp: 2,
+                    WebkitLineClamp: emphasis ? 3 : 2,
                     WebkitBoxOrient: 'vertical',
                     overflow: 'hidden',
                 } : {}),
@@ -114,7 +119,9 @@ export const PlanStepsView: React.FC<{
     filterCreatingChart?: boolean;
     /** Inline node appended after the text of the last (active) step — used for live timers. */
     trailing?: React.ReactNode;
-}> = ({ steps, activeLastStep = false, filterCreatingChart = false, trailing }) => {
+    /** Chat-mode live run: render the step line at readable size (see PlanStepItem). */
+    emphasis?: boolean;
+}> = ({ steps, activeLastStep = false, filterCreatingChart = false, trailing, emphasis = false }) => {
     const filtered = filterCreatingChart
         ? steps.filter(l => {
             const stripped = l.startsWith('✓') ? l.slice(2) : l;
@@ -124,12 +131,12 @@ export const PlanStepsView: React.FC<{
         : steps;
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: emphasis ? '6px' : '4px' }}>
             {filtered.map((step, idx) => {
                 const isLast = idx === filtered.length - 1;
                 const isChecked = step.startsWith('✓');
                 const showShimmer = activeLastStep && isLast && !isChecked;
-                return <PlanStepItem key={idx} step={step} showShimmer={showShimmer} trailing={isLast ? trailing : undefined} />;
+                return <PlanStepItem key={idx} step={step} showShimmer={showShimmer} trailing={isLast ? trailing : undefined} emphasis={emphasis} />;
             })}
         </Box>
     );
