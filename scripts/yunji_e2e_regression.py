@@ -55,12 +55,15 @@ def ab(args, stdin=None, timeout=40):
 def eval_js(js, timeout=40):
     r = ab(["eval", "--stdin"], stdin=js, timeout=timeout)
     out = r.stdout.strip()
-    i, j = out.find("{"), out.rfind("}")
-    if i >= 0 and j > i:
+    # Results are usually JSON objects, but list results (e.g. menu items) are
+    # valid JSON too — try the earliest of "{" / "[" so arrays aren't dropped.
+    cands = [(out.find("{"), out.rfind("}")), (out.find("["), out.rfind("]"))]
+    cands = sorted((i, j) for (i, j) in cands if i >= 0 and j > i)
+    for i, j in cands:
         try:
             return json.loads(out[i:j + 1])
         except json.JSONDecodeError:
-            pass
+            continue
     return {"_raw": out[:300], "_err": r.stderr.strip()[:200]}
 
 
@@ -107,15 +110,19 @@ def start_browser():
     ab(["set", "viewport", "1440", "900"])
     sleep(3)
     check("browser.launch", "127.0.0.1:5567" in r.stdout, r.stdout.strip()[:120])
-    # Land in Chinese for deterministic text assertions.
+    # Land in Chinese for deterministic text assertions. The language code can
+    # be plain "en" or a region variant like "en-US" (browser-detected), so
+    # always test the prefix rather than equality.
     eval_js("""(() => {
-      if (localStorage.getItem('i18nextLng') === 'en') {
+      const lang = String(localStorage.getItem('i18nextLng') || '');
+      if (!lang.toLowerCase().startsWith('zh')) {
         const b=[...document.querySelectorAll('button')].find(x=>x.textContent?.trim()==='中文');
         if(b) b.click();
       }
       return {ok:true};
     })()""")
-    if "en" == (eval_js("(() => ({l: localStorage.getItem('i18nextLng')}))()").get("l")):
+    sleep(1)
+    if not str(eval_js("(() => ({l: localStorage.getItem('i18nextLng')}))()").get("l") or "").lower().startswith("zh"):
         ab(["reload"])
         sleep(3)
 
@@ -135,7 +142,7 @@ def base_checks():
       };
     })()""")
     check("ui.title", d.get("title") == "云集", d.get("title"))
-    check("ui.locale-zh", d.get("lang") in (None, "zh", "zh-CN"), d.get("lang"))
+    check("ui.locale-zh", str(d.get("lang") or "zh").lower().startswith("zh"), d.get("lang"))
     check("ui.no-legacy-recent-questions", not d.get("legacyRecent"), d.get("legacyRecent"))
     check("ui.history-rail-visible", d.get("rail"), d.get("rail"))
 
@@ -183,30 +190,38 @@ def sidebar_checks():
 
 
 def thread_header_checks():
+    # Doubao-style header (十期): centred title + caret, no model / chips / collapse link.
     d = eval_js("""(() => {
       const hdr=document.querySelector('[data-yunji-thread-header]');
       const txt=hdr?.innerText||'';
       const toggle=[...document.querySelectorAll('[data-yunji-thread-header] *')]
         .some(e=>e.children.length===0 && /折叠数据源|展开数据源/.test(e.textContent||''));
+      const t=hdr?.querySelector('p, span');
+      let centered=false;
+      if (hdr && t) {
+        const r=hdr.getBoundingClientRect(), b=t.getBoundingClientRect();
+        centered=Math.abs((b.left+b.right)/2-(r.left+r.right)/2) < 60;
+      }
       return {header:txt.slice(0,180), toggle,
-        modelOnly:/deepseek-/.test(txt) && !/\\d+\\s*(表|图|报告)/.test(txt), chips:
-        [...document.querySelectorAll('[data-yunji-thread-header] span')].length};
+        hasModel:/deepseek-/.test(txt), centered,
+        menuBtn: !!hdr?.querySelector('button, [role="button"]')};
     })()""")
-    check("header.model-only-meta", bool(d.get("modelOnly")), d.get("header"))
-    check("header.chip-row", (d.get("chips") or 0) >= 2, d.get("chips"))
-    check("header.collapse-toggle", d.get("toggle"), d.get("toggle"))
+    check("header.no-model", not d.get("hasModel"), d.get("header"))
+    check("header.no-collapse-toggle", not d.get("toggle"), d.get("toggle"))
+    check("header.title-centred", bool(d.get("centered")), d.get("header"))
+    check("header.menu-trigger", bool(d.get("menuBtn")), d.get("header"))
 
 
 def minimal_thread_checks():
     d = eval_js("""(() => {
       const items=[...document.querySelectorAll('[data-thread-item]')];
-      const avatars=[...document.querySelectorAll('.data-thread-card div, [data-thread-item] div')]
-        .filter(x=>{const s=getComputedStyle(x);return s.width==='22px'&&s.borderRadius==='50%';});
+      const avatars=[...document.querySelectorAll('[data-yunji-msg="assistant"] img')]
+        .filter(x=>Math.round(x.getBoundingClientRect().width)===28);
       const grids=[...document.querySelectorAll('div')].filter(x=>getComputedStyle(x).display==='grid'
         && x.querySelector('[data-chart-id]'));
       const questionBlocks=[...document.querySelectorAll('div')].filter(x=>{
         const s=getComputedStyle(x);
-        return s.borderTopLeftRadius==='8px' && s.backgroundColor!=='rgba(0, 0, 0, 0)'
+        return (s.borderTopLeftRadius==='18px' || s.borderTopLeftRadius==='8px') && s.backgroundColor!=='rgba(0, 0, 0, 0)'
           && (x.textContent||'').length>8 && (x.textContent||'').length<300;
       });
       const roundBar=[...document.querySelectorAll('*')].filter(e=>e.children.length===0
@@ -229,22 +244,128 @@ def minimal_thread_checks():
     check("thread.timeline-items", (d.get("items") or 0) > 0 or (d.get("threadCards") or 0) > 0, d)
     check("thread.qa-avatars", (d.get("avatars") or 0) >= 1, d.get("avatars"))
     check("thread.single-round-columns", d.get("columns") == 1, d.get("columns"))
-    check("thread.round-bar", len(d.get("roundBar") or []) > 0, d.get("roundBar"))
+    check("thread.no-round-bar", len(d.get("roundBar") or []) == 0, d.get("roundBar"))
     check("thread.no-shelf-in-focus", not d.get("shelf"), d.get("shelf"))
     check("thread.chart-grid", (d.get("grids") or 0) >= 1, d.get("gridInfo"))
     check("thread.question-blocks", (d.get("questionBlocks") or 0) >= 1, d.get("questionBlocks"))
 
-    # "Show all" restores the classic multi-column layout (including the shelf).
-    eval_js("""(() => {
-      const b=[...document.querySelectorAll('button')].find(x=>/显示全部|Show all/.test(x.textContent||''));
-      if(b) b.click(); return {clicked:!!b};
+    # Doubao-style chat surface (十期): user bubbles right, assistant avatar prose,
+    # folded process block, 24px composer, and the data drawer behind 「数据」.
+    d = eval_js("""(() => {
+      const users=[...document.querySelectorAll('[data-yunji-msg="user"]')];
+      const assts=[...document.querySelectorAll('[data-yunji-msg="assistant"]')];
+      const procs=[...document.querySelectorAll('[data-yunji-msg="process"]')];
+      const ub=users[0]?.__proto__ && users[0]?.getBoundingClientRect();
+      const host=users[0]?.parentElement?.getBoundingClientRect();
+      const bubble=users[0]?getComputedStyle(users[0]):null;
+      const composer=document.querySelector('[data-yunji-composer]');
+      const cs=composer?getComputedStyle(composer):null;
+      const avatars=[...document.querySelectorAll('[data-yunji-msg="assistant"] img')]
+        .filter(x=>Math.round(x.getBoundingClientRect().width)===28);
+      return {users:users.length, assts:assts.length, procs:procs.length,
+        avatars:avatars.length,
+        bubbleRadius:bubble?.borderTopLeftRadius||null,
+        rightAligned: ub&&host ? Math.abs(ub.right-host.right)<48 : null,
+        composerRadius: cs?.borderRadius||null,
+        send:!!document.querySelector('[data-yunji-send]'),
+        composerButtons:document.querySelectorAll('[data-yunji-composer] button').length};
     })()""")
-    sleep(1)
-    d = eval_js("""(() => ({
-      shelf:!!document.querySelector('#data-source-shelf-content'),
-      roundBar:[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /第 \\d+ \\/ \\d+ 轮/.test(e.textContent||'')).length,
-    }))()""")
-    check("thread.show-all-restores-timeline", d.get("shelf") and not d.get("roundBar"), d)
+    check("chat.user-bubble", (d.get("users") or 0) >= 1 and d.get("bubbleRadius") == "18px", d)
+    check("chat.user-right-aligned", d.get("rightAligned"), d)
+    check("chat.assistant-prose", (d.get("assts") or 0) >= 1 and (d.get("avatars") or 0) >= 1, d)
+    check("chat.process-block", (d.get("procs") or 0) >= 1, d.get("procs"))
+    # Composer was restored to the pre-stage-ten design at the user's request
+    # (12px radius card, attach / report / ideas icon buttons + send arrow).
+    check("chat.composer", d.get("composerRadius") == "12px" and d.get("send")
+          and (d.get("composerButtons") or 0) >= 3, d)
+
+    # Process block expands to real steps.
+    eval_js("""(() => { const p=document.querySelector('[data-yunji-msg="process"] [role="button"]'); p?.click(); return {ok:!!p}; })()""")
+    sleep(0.6)
+    d = eval_js("""(() => ({steps:document.querySelectorAll('[data-yunji-process-step]').length}))()""")
+    check("chat.process-expands", (d.get("steps") or 0) >= 1, d)
+
+    # Data drawer opens from the title ▾ menu's 「数据源（N）」 item (the composer
+    # 「数据」 button was removed together with the Doubao composer).
+    eval_js("""(() => { const t=document.querySelector('[data-yunji-thread-header] [role="button"]'); t?.click(); return {ok:!!t}; })()""")
+    sleep(0.6)
+    eval_js("""(() => { const m=[...document.querySelectorAll('[role="menuitem"]')].find(x=>/数据源|Data sources/.test(x.textContent||'')); m?.click(); return {ok:!!m}; })()""")
+    sleep(1.2)
+    d = eval_js("""(() => ({drawer:!!document.querySelector('[data-yunji-data-drawer]')}))()""")
+    check("chat.data-drawer-opens", bool(d.get("drawer")), d)
+
+    # Drawer row menu + section collapse/expand (non-destructive only).
+    # The embedded shelf mounts lazily (17 sources on this session), so poll
+    # for the row overflow button before clicking it.
+    for _ in range(12):
+        d = eval_js("""(() => {
+          const d=document.querySelector('[data-yunji-data-drawer]'); if(!d) return {ready:false};
+          return {ready:!![...d.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'')==='更多选项')};
+        })()""")
+        if d.get("ready"): break
+        sleep(0.5)
+    d = eval_js("""(() => {
+      const d=document.querySelector('[data-yunji-data-drawer]'); if(!d) return {open:false};
+      const more=[...d.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'')==='更多选项');
+      more?.click(); return {open:true, more:!!more};
+    })()""")
+    sleep(0.8)
+    items = eval_js("""(() => [...document.querySelectorAll('[role="menuitem"]')].map(m=>(m.innerText||'').replace(/\\s+/g,' ').trim()))()""")
+    rows = items if isinstance(items, list) else []
+    check("chat.drawer-row-menu", len(rows) >= 3, rows)
+    ab(["press", "Escape"]); sleep(0.4)
+    # Collapse the source section, confirm it folds, then expand it back.
+    d1 = eval_js("""(() => {
+      const d=document.querySelector('[data-yunji-data-drawer]'); if(!d) return {open:false};
+      const col=[...d.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'')==='收起');
+      col?.click(); return {clicked:!!col};
+    })()""")
+    sleep(0.7)
+    d2 = eval_js("""(() => {
+      const d=document.querySelector('[data-yunji-data-drawer]'); if(!d) return {open:false};
+      const exp=[...d.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'')==='展开');
+      const folded = (d.innerText||'').replace(/\\s+/g,' ');
+      exp?.click();
+      return {folded, hasExpand:!!exp};
+    })()""")
+    sleep(0.7)
+    d3 = eval_js("""(() => {
+      const d=document.querySelector('[data-yunji-data-drawer]'); if(!d) return {open:false};
+      const back=(d.innerText||'').replace(/\\s+/g,' ');
+      return {backLen: back.length, moreButtons:[...d.querySelectorAll('button')].filter(x=>(x.getAttribute('aria-label')||'')==='更多选项').length};
+    })()""")
+    check("chat.drawer-collapse-expand", bool(d1.get("clicked")) and bool(d2.get("hasExpand"))
+          and not d3.get("moreButtons") is None and (d3.get("moreButtons") or 0) >= 1, {"folded": d2.get("folded"), "after": d3})
+    ab(["press", "Escape"])
+    sleep(0.5)
+
+    # Multi-round toggle in the title ▾ menu: 「查看全部 N 轮」→ classic all-rounds
+    # view (no chat rows) → menu becomes 「回到单轮视图」→ back to the chat surface.
+    sleep(0.5)
+    eval_js("""(() => { const t=document.querySelector('[data-yunji-thread-header] [role="button"]'); t?.click(); return {ok:!!t}; })()""")
+    sleep(0.8)
+    d = eval_js("""(() => {
+      const m=[...document.querySelectorAll('[role="menuitem"]')].find(x=>/查看全部|All \\d+ round/.test(x.textContent||''));
+      m?.click(); return {found:!!m};
+    })()""")
+    sleep(1.5)
+    d2 = eval_js("""(() => {
+      const t=document.querySelector('[data-yunji-thread-header] [role="button"]'); t?.click();
+      return {chatRows: document.querySelectorAll('[data-yunji-chat-row]').length};
+    })()""")
+    sleep(0.8)
+    items = eval_js("""(() => [...document.querySelectorAll('[role="menuitem"]')].map(m=>(m.innerText||'').replace(/\\s+/g,' ').trim()))()""")
+    rows = items if isinstance(items, list) else []
+    back_item = [x for x in rows if "回到单轮" in x]
+    check("chat.all-rounds-toggle", bool(d.get("found")) and (d2.get("chatRows") or 0) == 0 and bool(back_item),
+          {"menu": rows, "chatRows": d2.get("chatRows")})
+    if back_item:
+        eval_js("""(() => { const m=[...document.querySelectorAll('[role="menuitem"]')].find(x=>/回到单轮/.test(x.textContent||'')); m?.click(); return {ok:!!m}; })()""")
+        sleep(1.2)
+        d3 = eval_js("""(() => ({chatRows: document.querySelectorAll('[data-yunji-chat-row]').length}))()""")
+        check("chat.back-to-round", (d3.get("chatRows") or 0) > 0, d3)
+    ab(["press", "Escape"]); sleep(0.3)
+
     # Back to the focused round for the remaining checks.
     ab(["reload"])
     sleep(3)
@@ -332,18 +453,26 @@ def flyout_checks():
           "dashY=%s anchorY=%s" % (d.get("dashY"), d.get("anchorY")))
     check("flyout.no-mode-tabs", not d.get("tabs"), d.get("tabs"))
 
-    # 3) Click the oldest line -> thread pane focuses round 1.
+    # 3) Click the oldest line -> thread pane focuses round 1 (the last round's
+    # report text disappears; the round bar is gone by design).
+    before = eval_js("""(() => ({n:document.querySelectorAll('[data-yunji-msg]').length}))()""")
     js_out = eval_js("""(() => {
       const row=document.querySelector('[data-yunji-history-row]');
       if(row) row.click(); return {clicked:!!row, text:row?.innerText?.slice(0,40)};
     })()""")
     sleep(1.2)
+    round_re = r"第 \d+ \/ \d+ 轮"
     d = eval_js("""(() => ({
+      n:document.querySelectorAll('[data-yunji-msg]').length,
+      lastAssistant:[...document.querySelectorAll('[data-yunji-msg="assistant"]')].slice(-1)[0]?.innerText?.slice(0,120)||null,
       roundBar:[...document.querySelectorAll('*')].filter(e=>e.children.length===0
-        && /第 \d+ \/ \d+ 轮/.test(e.textContent||'')).map(e=>e.textContent),
-    }))()""")
-    check("flyout.click-focuses-round", any("第 1 /" in (x or "") for x in (d.get("roundBar") or [])),
-          "clicked=%s bar=%s" % (js_out.get("text"), d.get("roundBar")))
+        && new RegExp(%s).test(e.textContent||'')).length,
+    }))()""" % json.dumps(round_re))
+    check("flyout.click-focuses-round", js_out.get("clicked") and (d.get("n") or 0) >= 1
+          and (d.get("n") or 0) <= (before.get("n") or 1)
+          and (d.get("roundBar") or 0) == 0
+          and "报告已生成" not in (d.get("lastAssistant") or ""),
+          "clicked=%s before=%s after=%s" % (js_out.get("text"), before.get("n"), d))
 
     # 4) Move off -> only the dashes remain; Esc / click-away never hides them.
     ab(["hover", "body"])
@@ -415,13 +544,13 @@ def locale_checks():
     d = eval_js("""(() => ({lang:localStorage.getItem('i18nextLng'),
       zhLeak:/折叠数据源|展开数据源|最近提问/.test(document.body.innerText),
       railLabel:document.querySelector('[data-yunji-history-rail]')?.getAttribute('aria-label')||null}))()""")
-    check("locale.en-no-chinese-leak", d.get("lang") == "en" and not d.get("zhLeak"), d)
+    check("locale.en-no-chinese-leak", str(d.get("lang") or "").lower().startswith("en") and not d.get("zhLeak"), d)
     check("locale.en-rail-label", d.get("railLabel") == "Session conversation history", d.get("railLabel"))
     eval_js("""(() => { const b=[...document.querySelectorAll('button')].find(x=>x.textContent?.trim()==='中文'); if(b) b.click(); return {ok:true}; })()""")
     ab(["reload"])
     sleep(3)
     d = eval_js("""(() => ({lang:localStorage.getItem('i18nextLng')}))()""")
-    check("locale.back-to-zh", d.get("lang") in (None, "zh", "zh-CN"), d)
+    check("locale.back-to-zh", str(d.get("lang") or "zh").lower().startswith("zh"), d)
 
 
 def console_checks():

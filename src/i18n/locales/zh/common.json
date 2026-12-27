@@ -17,7 +17,18 @@
     "noSources": "暂无数据源",
     "metaTable": "{{count}} 表",
     "metaChart": "{{count}} 图",
-    "metaReport": "{{count}} 报告"
+    "metaReport": "{{count}} 报告",
+    "allRounds": "查看全部 {{count}} 轮",
+    "backToRound": "回到单轮视图",
+    "dataSources": "数据源（{{count}}）",
+    "jumpReport": "查看报告",
+    "menuAria": "会话菜单",
+    "more": "更多"
+  },
+  "chat": {
+    "dataSourcesTitle": "数据源",
+    "processDone": "已完成分析",
+    "stepsCount": "{{count}} 步"
   },
   "app": {
     "name": "云集",

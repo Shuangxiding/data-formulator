@@ -1,0 +1,4 @@
+#!/bin/bash
+# Minimal agent-browser-compatible CLI backed by Playwright (headless Chromium).
+# Usage: export PATH="$(git rev-parse --show-toplevel)/scripts/tools/agent-browser-shim:$PATH"
+exec node "$(cd "$(dirname "$0")" && pwd)/cli.mjs" "$@"

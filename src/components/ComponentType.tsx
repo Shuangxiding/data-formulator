@@ -83,6 +83,13 @@ export interface InteractionEntry {
     attachments?: string[];
     inputTableNames?: string[]; // table names actually used for this derivation step
     clarificationQuestions?: ClarificationQuestion[];
+    /** Provenance of an auto-composed user prompt, so the chat (minimal) view can
+     *  fold machine-written questions into the process block instead of showing
+     *  them as the user's own message. Absent = the user typed it.
+     *  'starter' = clicked an AI starter-question chip; 'template' = built-in
+     *  report / ideas prompt; 'clarify_prompt' = a clarify turn's own question
+     *  text surfaced as a bubble; 'suggestion' = picked a clarify suggestion. */
+    origin?: 'starter' | 'template' | 'clarify_prompt' | 'suggestion';
     /** Legacy persisted delegate metadata; new AnalystAgent runs do not emit it. */
     delegateTarget?: DelegateTarget;
     delegateOptions?: string[];

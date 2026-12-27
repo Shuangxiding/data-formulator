@@ -106,6 +106,22 @@ export const floatingPillSx: SxProps = {
  */
 export const conversationWidth = 640;
 
+/**
+ * Doubao-style chat surface constants (yizhu-yunji-doubao-chat-ui-redesign v0.1).
+ * px values — the chat view sets them literally on the few components that
+ * need them (bubble / composer / avatar), so they stay out of the MUI
+ * spacing scale (which is theme-dependent).
+ */
+export const chat = {
+    /** User message bubble radius (bottom-right tail smaller). */
+    bubbleRadius: 18,
+    bubbleTailRadius: 4,
+    /** Composer card radius — the big rounded box at the bottom. */
+    composerRadius: 24,
+    /** AI avatar diameter. */
+    avatar: 28,
+} as const;
+
 // ── Border radius ──────────────────────────────────────────────────────
 // Values are MUI spacing units (1 unit = 4px via theme.spacing)
 

@@ -109,6 +109,7 @@ export let buildChartCards = (
     relevantCharts: { tableId: string, chartId: string, element: any }[],
     focusedChartId: string | undefined,
     collapsed: boolean = false,
+    chatStyle: boolean = false,
 ) => {
     const groups: typeof relevantCharts[] = [];
     for (let i = 0; i < relevantCharts.length; i += 2) {
@@ -119,7 +120,14 @@ export let buildChartCards = (
             sx={{
                 display: 'grid',
                 gridTemplateColumns: group.length === 2 ? '1fr 1fr' : '1fr',
-                gap: '6px', width: '100%', minWidth: 0,
+                gap: chatStyle ? '8px' : '6px', width: '100%', minWidth: 0,
+                // Doubao artifact card: generated charts sit in a quiet
+                // white rounded card instead of floating on the thread.
+                ...(chatStyle ? {
+                    p: '8px', boxSizing: 'border-box',
+                    border: '1px solid rgba(0,0,0,0.08)', borderRadius: '12px',
+                    backgroundColor: '#fff',
+                } : {}),
             }}>
             {group.map(ce =>
                 <Box key={`relevant-chart-${ce.chartId}`}
@@ -235,6 +243,8 @@ export interface BuildTableCardProps {
     t: (key: string, options?: Record<string, unknown>) => string;
     /** Whether source cards show their original name alongside the workspace identifier. */
     showOriginalName?: boolean;
+    /** Doubao chat view: charts sit in a quiet white rounded card. */
+    chatStyle?: boolean;
 }
 
 export let buildTableCard = (props: BuildTableCardProps) => {
@@ -242,7 +252,7 @@ export let buildTableCard = (props: BuildTableCardProps) => {
         tableId, tables, inferredDisplayName, chartElements, usedIntermediateTableIds,
         highlightedTableIds, focusedTableId, focusedChartId,
         parentTable, tableIdList, collapsed, dispatch,
-        handleOpenTableMenu, primaryBgColor, t, showOriginalName = true,
+        handleOpenTableMenu, primaryBgColor, t, showOriginalName = true, chatStyle = false,
     } = props;
 
     const getOriginalName = (tbl: DictTable | undefined): string | null => {
@@ -296,7 +306,12 @@ export let buildTableCard = (props: BuildTableCardProps) => {
                 sx={{
                     display: 'grid',
                     gridTemplateColumns: group.length === 2 ? '1fr 1fr' : '1fr',
-                    gap: '6px', width: '100%', minWidth: 0,
+                    gap: chatStyle ? '8px' : '6px', width: '100%', minWidth: 0,
+                    ...(chatStyle ? {
+                        p: '8px', boxSizing: 'border-box',
+                        border: '1px solid rgba(0,0,0,0.08)', borderRadius: '12px',
+                        backgroundColor: '#fff', maxWidth: group.length === 1 ? 360 : undefined,
+                    } : {}),
                 }}>
                 {group.map(ce =>
                     <Box key={`relevant-chart-${ce.chartId}`}

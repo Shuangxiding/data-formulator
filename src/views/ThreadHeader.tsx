@@ -1,110 +1,149 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-// Yunji thread header — the content-pane chrome for the minimal thread view
-// (yizhu-yunji-session-ui-design-v0.1 §5.2). Pure presentation: reads redux
-// state, never writes it. Collapse preference is a localStorage flag so the
-// redux-persist session_state.json structure stays untouched.
+// Yunji thread header — Doubao-style conversation chrome (yizhu-yunji-doubao-chat-ui-redesign
+// v0.1 §3.3). One 48px bar: the session title centred with a dropdown caret, and a
+// single "more" button on the right that opens the same menu. Data sources, the
+// model name and the round-navigation bar no longer live here — the source list
+// moved to the data drawer (opened from the composer / this menu), the model to
+// the composer's bottom row, and "view all rounds" into this menu.
+//
+// Pure presentation: reads redux state, writes only transient view state
+// (yunjiSessionView store) / dispatches focus for "jump to report".
 
-import React, { useMemo, useState } from 'react';
-import { Box, Typography, useTheme } from '@mui/material';
-import { useSelector } from 'react-redux';
+import React, { useMemo, useRef, useState } from 'react';
+import { Box, IconButton, ListItemIcon, Menu, MenuItem, Tooltip, Typography, useTheme } from '@mui/material';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
+import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
+import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
+import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import type { DataFormulatorState } from '../app/dfSlice';
-
-const COLLAPSE_KEY = 'yunji.sourcesCollapsed';
+import { dfActions, type DataFormulatorState } from '../app/dfSlice';
+import { setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 
 export const ThreadHeader: React.FC = () => {
     const theme = useTheme();
     const { t } = useTranslation();
+    const dispatch = useDispatch();
     const activeWorkspace = useSelector((s: DataFormulatorState) => s.activeWorkspace);
     const inputTables = useSelector((s: DataFormulatorState) => s.inputTables);
-    const models = useSelector((s: DataFormulatorState) => s.models);
-    const globalModels = useSelector((s: DataFormulatorState) => s.globalModels);
-    const selectedModelId = useSelector((s: DataFormulatorState) => s.selectedModelId);
+    const generatedReports = useSelector((s: DataFormulatorState) => s.generatedReports);
+    const rounds = useYunjiSessionView(s => s.rounds);
+    const focusExpanded = useYunjiSessionView(s => s.focusExpanded);
 
-    const [collapsed, setCollapsed] = useState(() => {
-        try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
-    });
-    const toggleCollapsed = () => setCollapsed(prev => {
-        const next = !prev;
-        try { localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0'); } catch { /* best-effort */ }
-        return next;
-    });
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+    const titleRef = useRef<HTMLDivElement | null>(null);
+    const moreRef = useRef<HTMLButtonElement | null>(null);
 
     const title = activeWorkspace?.displayName || t('threadView.fallbackTitle', { defaultValue: '云集' });
-    const modelName = useMemo(() => {
-        const all = [...(globalModels || []), ...(models || [])];
-        const m = all.find(x => x.id === selectedModelId) ?? all[0];
-        return m?.model || m?.id || null;
-    }, [models, globalModels, selectedModelId]);
-    const tableNames = useMemo(() => {
-        const seen = new Set<string>();
-        return (inputTables || [])
-            .map(t => t.displayId || t.id)
-            .filter(n => { if (seen.has(n)) return false; seen.add(n); return true; });
-    }, [inputTables]);
+    const tableCount = useMemo(() => (inputTables || []).length, [inputTables]);
+    const latestReport = useMemo(() => {
+        const reports = (generatedReports || []).filter(r => r.status !== 'generating');
+        return reports.length ? reports[reports.length - 1] : null;
+    }, [generatedReports]);
 
-    // §5.2 / three-view design: the header keeps only the model name. Table /
-    // chart / report counts and the start time live in the left session list's
-    // current-item meta line, so repeating them here is redundant.
-    const meta = modelName;
-
-    const mutedBg = theme.palette.action.hover;
-    const border = theme.palette.divider;
+    const openMenu = (event: React.MouseEvent<HTMLElement>) => setMenuAnchor(event.currentTarget);
+    const closeMenu = () => setMenuAnchor(null);
+    const roundCount = rounds.length;
 
     return (
         <Box data-yunji-thread-header sx={{
+            position: 'relative',
             flexShrink: 0,
-            px: 1.5, pt: 1, pb: 0.75,
-            borderBottom: `0.5px solid ${border}`,
+            height: 48,
+            px: 1.5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderBottom: `0.5px solid ${theme.palette.divider}`,
             backgroundColor: theme.palette.background.paper,
             minWidth: 0,
         }}>
-            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+            {/* Centred title + caret opens the session menu. */}
+            <Box
+                ref={titleRef}
+                component="div"
+                role="button"
+                aria-label={t('threadView.menuAria', { defaultValue: '会话菜单' })}
+                aria-haspopup="menu"
+                onClick={openMenu}
+                sx={{
+                    display: 'inline-flex', alignItems: 'center', gap: 0.25,
+                    maxWidth: '72%', minWidth: 0,
+                    px: 1, py: 0.5, borderRadius: '8px', cursor: 'pointer',
+                    '&:hover': { backgroundColor: theme.palette.action.hover },
+                }}
+            >
                 <Typography noWrap sx={{
                     fontSize: 15, fontWeight: 500, color: theme.palette.text.primary,
-                    flex: 1, minWidth: 0,
+                    minWidth: 0,
                 }}>{title}</Typography>
-                {meta && <Typography noWrap sx={{
-                    fontSize: 11, fontWeight: 400, color: theme.palette.text.disabled,
-                    flexShrink: 0, maxWidth: '55%',
-                }}>{meta}</Typography>}
+                <ExpandMoreRoundedIcon sx={{
+                    fontSize: 18, color: theme.palette.text.disabled, flexShrink: 0,
+                    transition: 'transform 0.15s', transform: menuAnchor ? 'rotate(180deg)' : 'none',
+                }} />
             </Box>
 
-            {/* Data sources collapsed to a single row of chips. */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.75, minWidth: 0 }}>
-                {!collapsed && (
-                    <Box sx={{
-                        display: 'flex', alignItems: 'center', gap: 0.5,
-                        flex: 1, minWidth: 0, overflowX: 'auto',
-                        scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' },
+            <Tooltip title={t('threadView.more', { defaultValue: '更多' })}>
+                <IconButton
+                    ref={moreRef}
+                    size="small"
+                    aria-label={t('threadView.more', { defaultValue: '更多' })}
+                    onClick={openMenu}
+                    sx={{
+                        position: 'absolute', right: 8,
+                        color: theme.palette.text.secondary,
+                        '&:hover': { color: theme.palette.text.primary, backgroundColor: theme.palette.action.hover },
+                    }}
+                >
+                    <MoreHorizIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+            </Tooltip>
+
+            <Menu
+                anchorEl={menuAnchor}
+                open={!!menuAnchor}
+                onClose={closeMenu}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+                slotProps={{ paper: { sx: { minWidth: 188, mt: 0.5, borderRadius: '12px', border: `1px solid ${theme.palette.divider}` } } }}
+            >
+                {roundCount > 1 && (
+                    <MenuItem dense onClick={() => {
+                        setYunjiSessionView({ focusExpanded: !focusExpanded });
+                        closeMenu();
                     }}>
-                        {tableNames.length === 0 ? (
-                            <Typography sx={{ fontSize: 11, color: theme.palette.text.disabled }}>
-                                {t('threadView.noSources', { defaultValue: '暂无数据源' })}
-                            </Typography>
-                        ) : tableNames.map(n => (
-                            <Box key={n} component="span" sx={{
-                                flexShrink: 0, maxWidth: 180, overflow: 'hidden',
-                                textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                                px: 0.75, py: 0.25, borderRadius: '8px',
-                                fontSize: 12, fontWeight: 400,
-                                backgroundColor: mutedBg, color: theme.palette.text.secondary,
-                            }}>{n}</Box>
-                        ))}
-                    </Box>
+                        <ListItemIcon><ViewAgendaOutlinedIcon sx={{ fontSize: 18 }} /></ListItemIcon>
+                        <Typography sx={{ fontSize: 13 }}>
+                            {focusExpanded
+                                ? t('threadView.backToRound', { defaultValue: '回到单轮视图' })
+                                : t('threadView.allRounds', { count: roundCount, defaultValue: `查看全部 ${roundCount} 轮` })}
+                        </Typography>
+                    </MenuItem>
                 )}
-                {collapsed && <Box sx={{ flex: 1 }} />}
-                <Box component="span" onClick={toggleCollapsed} sx={{
-                    flexShrink: 0, cursor: 'pointer', fontSize: 11,
-                    color: theme.palette.primary.main,
-                    '&:hover': { textDecoration: 'underline' },
-                }}>{collapsed
-                    ? t('threadView.expandSources', { defaultValue: '展开数据源' })
-                    : t('threadView.collapseSources', { defaultValue: '折叠数据源' })
-                }</Box>
-            </Box>
+                <MenuItem dense onClick={() => {
+                    window.dispatchEvent(new CustomEvent('yunji:open-sources'));
+                    closeMenu();
+                }}>
+                    <ListItemIcon><TableChartOutlinedIcon sx={{ fontSize: 18 }} /></ListItemIcon>
+                    <Typography sx={{ fontSize: 13 }}>
+                        {t('threadView.dataSources', { count: tableCount, defaultValue: `数据源（${tableCount}）` })}
+                    </Typography>
+                </MenuItem>
+                {latestReport && (
+                    <MenuItem dense onClick={() => {
+                        dispatch(dfActions.setFocused({ type: 'report', reportId: latestReport.id }));
+                        closeMenu();
+                    }}>
+                        <ListItemIcon><ArticleOutlinedIcon sx={{ fontSize: 18 }} /></ListItemIcon>
+                        <Typography sx={{ fontSize: 13 }}>
+                            {t('threadView.jumpReport', { defaultValue: '查看报告' })}
+                        </Typography>
+                    </MenuItem>
+                )}
+            </Menu>
         </Box>
     );
 };

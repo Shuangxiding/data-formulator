@@ -20,7 +20,20 @@
     "metaChart_one": "{{count}} chart",
     "metaChart_other": "{{count}} charts",
     "metaReport_one": "{{count}} report",
-    "metaReport_other": "{{count}} reports"
+    "metaReport_other": "{{count}} reports",
+    "allRounds": "All {{count}} rounds",
+    "backToRound": "Back to single round",
+    "dataSources": "Data sources ({{count}})",
+    "jumpReport": "Open report",
+    "menuAria": "Session menu",
+    "more": "More"
+  },
+  "chat": {
+    "dataSourcesTitle": "Data sources",
+    "processDone": "Analysis complete",
+    "stepsCount": "{{count}} steps",
+    "stepsCount_one": "{{count}} step",
+    "stepsCount_other": "{{count}} steps"
   },
   "app": {
     "name": "Yunji",

@@ -99,6 +99,21 @@ def main():
     ab(["close"])
     ab(["open", BASE])
     time.sleep(3)
+    # Deterministic Chinese locale: a fresh browser profile reports en-US as
+    # the detected language, which would translate the sidebar aria-labels and
+    # break every text-based assertion below.
+    js("""(() => {
+      const lang=String(localStorage.getItem('i18nextLng')||'');
+      if(!lang.toLowerCase().startsWith('zh')){
+        const b=[...document.querySelectorAll('button')].find(x=>x.textContent?.trim()==='中文');
+        if(b) b.click();
+      }
+      return {ok:true};
+    })()""")
+    time.sleep(1)
+    if not str(js("(() => ({l: localStorage.getItem('i18nextLng')}))()").get("l") or "").lower().startswith("zh"):
+        ab(["reload"])
+        time.sleep(3)
     s = state()
     check("01.landing", s.get("header") is None and not s.get("round"), s)
     shot("01-landing")
@@ -195,10 +210,15 @@ def main():
     shot("06-history-flyout")
 
     # 7. Click the oldest line in the flyout -> main pane focuses round 1
+    before_n = js("""(() => ({n:document.querySelectorAll('[data-yunji-msg]').length}))()""").get("n") or 1
     click("[data-yunji-history-row]")
     time.sleep(1.2)
-    s = state()
-    check("07.round-jump", any("第 1 /" in (x or "") for x in (s.get("round") or [])), s.get("round"))
+    d = js("""(() => ({
+      n: document.querySelectorAll('[data-yunji-msg]').length,
+      lastAssistant: [...document.querySelectorAll('[data-yunji-msg="assistant"]')].slice(-1)[0]?.innerText?.slice(0,120)||'',
+    }))()""")
+    check("07.round-jump", (d.get("n") or 0) >= 1 and (d.get("n") or 0) <= before_n
+          and "报告已生成" not in (d.get("lastAssistant") or ""), d)
     shot("07-round-jump")
     ab(["hover", "body"])
     time.sleep(0.5)
@@ -208,28 +228,48 @@ def main():
     }))()""")
     check("07.hover-away-closes-flyout", not d.get("flyout") and (d.get("anchors") or 0) >= 3, d)
 
-    # 8. Round bar: next round, then show all
-    click_text("下一轮", "button")
-    time.sleep(0.8)
-    s1 = state()
-    check("08.next-round", len(s1.get("round") or []) == 1, s1.get("round"))
-    click_text("显示全部", "button")
-    time.sleep(0.8)
-    s2 = state()
-    check("08.show-all", not s2.get("round"), s2)
-    shot("08-show-all")
+    # 8. Doubao chat surface: right bubbles, assistant prose, folded process, composer
+    d = js("""(() => {
+      const users=[...document.querySelectorAll('[data-yunji-msg="user"]')];
+      const assts=[...document.querySelectorAll('[data-yunji-msg="assistant"]')];
+      const procs=[...document.querySelectorAll('[data-yunji-msg="process"]')];
+      const ub=users[0]?.getBoundingClientRect(); const host=users[0]?.parentElement?.getBoundingClientRect();
+      const cs=document.querySelector('[data-yunji-composer]');
+      return {users:users.length, assts:assts.length, procs:procs.length,
+        radius: users[0]?getComputedStyle(users[0]).borderTopLeftRadius:null,
+        right: ub&&host ? Math.abs(ub.right-host.right)<48 : null,
+        composer: cs?getComputedStyle(cs).borderRadius:null,
+        send: !!document.querySelector('[data-yunji-send], [data-yunji-stop]'),
+        round: [...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /第 \\d+ \\/ \\d+ 轮/.test(e.textContent||'')).length};
+    })()""")
+    # rounds that start from a clarify/explain turn have no user bubble for
+    # this node (the question lives in the folded process block), so the
+    # bubble assertions only apply when a user bubble exists.
+    bubble_ok = (d.get("users") or 0) == 0 or (d.get("radius") == "18px" and d.get("right"))
+    # Composer was restored to the pre-stage-ten design (12px radius) at the
+    # user's request; the chat surface checks around it stay.
+    check("08.chat-surface", bubble_ok
+          and (d.get("assts") or 0) >= 1 and (d.get("procs") or 0) >= 1
+          and d.get("composer") == "12px" and d.get("send") and (d.get("round") or 0) == 0, d)
+    shot("08-chat-surface")
 
-    # 9. Chip collapse / expand
-    before = s2.get("chips")
-    click_text("折叠数据源", "span")
+    # 8b. Process block expands to steps
+    js("""(() => { const p=document.querySelector('[data-yunji-msg="process"] [role="button"]'); p?.click(); return {ok:!!p}; })()""")
     time.sleep(0.6)
-    collapsed = state().get("chips")
-    click_text("展开数据源", "span")
+    d = js("""(() => ({steps:document.querySelectorAll('[data-yunji-process-step]').length}))()""")
+    check("08b.process-expands", (d.get("steps") or 0) >= 1, d)
+    shot("08b-process-expanded")
+
+    # 9. Data drawer opens from the title ▾ menu's 「数据源（N）」 item
+    js("""(() => { const t=document.querySelector('[data-yunji-thread-header] [role="button"]'); t?.click(); return {ok:!!t}; })()""")
     time.sleep(0.6)
-    expanded = state().get("chips")
-    check("09.chip-collapse", collapsed is not None and expanded is not None
-          and collapsed < expanded, "before=%s collapsed=%s expanded=%s" % (before, collapsed, expanded))
-    shot("09-chip-expand")
+    d = js("""(() => { const m=[...document.querySelectorAll('[role="menuitem"]')].find(x=>/数据源|Data sources/.test(x.textContent||'')); m?.click(); return {ok:!!m}; })()""")
+    time.sleep(1.2)
+    d = js("""(() => ({drawer:!!document.querySelector('[data-yunji-data-drawer]')}))()""")
+    check("09.data-drawer", d.get("drawer"), d)
+    shot("09-data-drawer")
+    ab(["press", "Escape"])
+    time.sleep(0.6)
 
     # 10. Jump to report from the session row menu
     js("""(() => { const b=document.querySelector("[aria-label='跳转报告']"); if(b) b.click(); return {clicked:!!b}; })()""")
@@ -250,7 +290,7 @@ def main():
       anchors:document.querySelectorAll('[data-yunji-history-anchor]').length,
       zhLeak:document.body.innerText.includes('折叠数据源'),
     }))()""")
-    check("11.en-locale", d.get("lang") == "en" and d.get("label") == "Session conversation history"
+    check("11.en-locale", str(d.get("lang") or "").lower().startswith("en") and d.get("label") == "Session conversation history"
           and d.get("rail") and (d.get("anchors") or 0) >= 3 and not d.get("zhLeak"), d)
     shot("11-en-rail")
     ab(["press", "Escape"])
@@ -286,7 +326,8 @@ def main():
             ab(["fill", "input[type=text]", "用一句话总结当前会话的数据内容"])
         time.sleep(0.5)
         sent = js("""(() => {
-          const b=[...document.querySelectorAll('button')].find(x=>/开始与助手对话|发送|Send/.test(x.getAttribute('aria-label')||x.textContent||''));
+          const b=document.querySelector('[data-yunji-send]')
+            || [...document.querySelectorAll('button')].find(x=>/开始与助手对话|发送|Send|探索|Explore/.test(x.getAttribute('aria-label')||x.textContent||''));
           if(b && !b.disabled) { b.click(); return {clicked:true, disabled:false}; }
           return {clicked:false, disabled:!!b?.disabled};
         })()""")

@@ -1140,16 +1140,13 @@ const AppShell: FC = () => {
                         {/* Workspace name — session indicator/switcher. Centered
                             absolutely when there is room, otherwise it flows
                             between the nav menu and the trailing actions. */}
-                        {activeWorkspace && isAppPage && (
-                            isCompactToolbar ? (
-                                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', mx: 1 }}>
-                                    <WorkspaceMenu />
-                                </Box>
-                            ) : (
-                                <Box sx={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center' }}>
-                                    <WorkspaceMenu />
-                                </Box>
-                            )
+                        {/* Session title lives in ThreadHeader's centred bar
+                            (Doubao-style). Keep the AppBar chrome quiet so the
+                            title isn't shown twice. */}
+                        {false && activeWorkspace && isAppPage && (
+                            <Box sx={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center' }}>
+                                <WorkspaceMenu />
+                            </Box>
                         )}
                         {isAppPage && isCompactToolbar && (
                             <Box sx={{ display: 'flex', ml: 'auto', alignItems: 'center', gap: 0.5 }}>

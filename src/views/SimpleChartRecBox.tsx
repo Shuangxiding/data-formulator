@@ -314,7 +314,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
     const generatedReports = useSelector((state: DataFormulatorState) => state.generatedReports);
     const analystChatPending = useSelector((state: DataFormulatorState) => state.analystChatPending);
 
-    const focusedTableId = useCallback(() => {
+    const resolvedFocusedTableId = useCallback(() => {
         if (!focusedId) return undefined;
         if (focusedId.type === 'table') return focusedId.tableId;
         if (focusedId.type === 'chart') {
@@ -339,6 +339,17 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
         }
         return undefined;
     }, [focusedId, charts, generatedReports, textTurns, tables])();
+    // Doubao chat view: a freshly opened saved session has focusedId == null
+    // (the thread highlights its newest round on its own), so fall back to the
+    // newest derived table. Without this the composer's send button stays
+    // disabled and exploreFromChat bails out on any table-bearing workspace.
+    const focusedTableId = resolvedFocusedTableId ?? (() => {
+        let minimalThreadView = true;
+        try { minimalThreadView = localStorage.getItem('yunji.threadClassic') !== '1'; } catch { /* keep default */ }
+        if (!minimalThreadView) return undefined;
+        const derived = tables.filter(t => t.derive);
+        return derived.length ? derived[derived.length - 1].id : undefined;
+    })();
 
     // Remember the last chart the user focused so a pause "Close" can restore it.
     useEffect(() => {
@@ -525,7 +536,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
 
     const draftBelongsToFocusedThread = (draft: typeof draftNodes[number]) => {
         const parentTableId = resolveNodeTable(draft.parentNodeId, textTurns, tables);
-        return parentTableId ? threadTableIds.has(parentTableId) : focusedTableId == null;
+        return parentTableId ? threadTableIds.has(parentTableId) : (focusedId == null || focusedTableId == null);
     };
 
     const hasRunningAgent = draftNodes.some(d =>
@@ -736,7 +747,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
             plan_id?: string;
             action?: 'elaborate';
         };
-    }, displayPrompt?: string) => {
+    }, displayPrompt?: string, promptOrigin?: InteractionEntry['origin']) => {
         // A session can start with no data at all — the agent's first job is then
         // to load some, so don't require a table to ask.
         const emptyWorkspace = tables.length === 0;
@@ -820,6 +831,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
         if (isResume && pendingClarification?.draftId) {
             dispatch(dfActions.appendDraftInteraction({ draftId: pendingClarification.draftId, entry: {
                 from: 'user', to: 'data-agent', role: 'prompt', content: agentPrompt,
+                ...(promptOrigin ? { origin: promptOrigin } : {}),
                 ...(cleanDisplay ? { displayContent: cleanDisplay } : {}),
                 ...(attachmentNames.length ? { attachments: attachmentNames } : {}),
                 timestamp: Date.now()
@@ -945,6 +957,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
             currentDraftInteraction = [...(existingDraft?.derive?.trigger?.interaction || [])];
             // The user reply was already appended above, add to local accumulator too
             currentDraftInteraction.push({ from: 'user', to: 'data-agent', role: 'prompt', content: agentPrompt,
+                ...(promptOrigin ? { origin: promptOrigin } : {}),
                 ...(cleanDisplay ? { displayContent: cleanDisplay } : {}),
                 ...(attachmentNames.length ? { attachments: attachmentNames } : {}),
                 timestamp: Date.now() });
@@ -955,6 +968,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
             // later). Fresh runs keep the prompt as the thread anchor.
             const initialEntries: InteractionEntry[] = runIsContinuationRef.current ? [] : [
                 { from: 'user', to: 'data-agent', role: 'prompt', content: agentPrompt,
+                    ...(promptOrigin ? { origin: promptOrigin } : {}),
                     ...(cleanDisplay ? { displayContent: cleanDisplay } : {}),
                     ...(attachmentNames.length ? { attachments: attachmentNames } : {}),
                     timestamp: Date.now() }
@@ -1775,7 +1789,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
     }, [agentHandoffRequest]);
 
     // ── Unified submit handler ───────────────────────────────────────
-    const submitChat = useCallback((prompt: string, clarificationCtx?: any, displayPrompt?: string) => {
+    const submitChat = useCallback((prompt: string, clarificationCtx?: any, displayPrompt?: string, promptOrigin?: InteractionEntry['origin']) => {
         if (clarificationCtx) {
             // Build the structured response payload. The backend assembles
             // the final LLM-facing text ("Selected answers: 1. xxx; 2. yyy\n
@@ -1811,10 +1825,10 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
             : undefined;
         if (focusedTurn) {
             dispatch(dfActions.updateTextTurn({ id: focusedTurn.id, answered: true, answer: prompt }));
-            exploreFromChat(prompt, { parentNodeId: focusedTurn.id }, displayPrompt);
+            exploreFromChat(prompt, { parentNodeId: focusedTurn.id }, displayPrompt, promptOrigin);
             return;
         }
-        exploreFromChat(prompt, undefined, displayPrompt);
+        exploreFromChat(prompt, undefined, displayPrompt, promptOrigin);
     }, [exploreFromChat, clarificationQuestions, clarifyAnswers, focusedId, textTurns, dispatch]);
 
     // Replay a workflow: the KnowledgePanel fires `df-replay-workflow`
@@ -2108,7 +2122,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
     }, [focusedTextTurn, handleClearAnswer, dispatch]);
 
     const inputBox = (
-        <Card ref={inputCardRef} variant="outlined" sx={{
+        <Card ref={inputCardRef} variant="outlined" data-yunji-composer sx={{
             display: 'flex', flexDirection: 'column',
             mx: 1, mb: 1, mt: 0.5,
             px: 1.25, pt: 1, pb: 0.5,
@@ -2451,7 +2465,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                                     sx={{ p: 0.5, color: theme.palette.text.secondary }}
                                     aria-label={t('chartRec.generateReport')}
                                     disabled={!focusedTableId || isChatFormulating || !!pendingClarification}
-                                    onClick={() => submitChat(t('chartRec.reportPrompt'), undefined, t('chartRec.askedForReport'))}
+                                    onClick={() => submitChat(t('chartRec.reportPrompt'), undefined, t('chartRec.askedForReport'), 'template')}
                                 >
                                     <EditOutlinedIcon sx={{ fontSize: iconVar.lg }} />
                                 </IconButton>
@@ -2464,7 +2478,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                                     sx={{ p: 0.5, color: theme.palette.primary.main }}
                                     aria-label={t('chartRec.getIdeaSuggestions')}
                                     disabled={!focusedTableId || isChatFormulating || !!pendingClarification}
-                                    onClick={() => submitChat(t('chartRec.exploreIdeasPrompt'), undefined, t('chartRec.askedForRecommendations'))}
+                                    onClick={() => submitChat(t('chartRec.exploreIdeasPrompt'), undefined, t('chartRec.askedForRecommendations'), 'template')}
                                 >
                                     <TipsAndUpdatesIcon sx={{ fontSize: iconVar.lg }} />
                                 </IconButton>
@@ -2475,6 +2489,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                                 <IconButton
                                     size="small"
                                     aria-label={t('chartRec.explore')}
+                                    data-yunji-send
                                     disabled={!canSend}
                                     onClick={() => {
                                         if (pendingClarification) {
@@ -2614,7 +2629,7 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
                         <StarterChip
                             key={i}
                             label={q}
-                            onClick={() => submitChat(q)}
+                            onClick={() => submitChat(q, undefined, undefined, 'starter')}
                             sx={starterChipSx}
                         />
                     ))

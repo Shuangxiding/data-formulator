@@ -59,6 +59,7 @@ import { UnifiedDataUploadDialog, UploadTabType, DataLoadMenu, ConnectorInstance
 import { ReportView } from './ReportView';
 import { DataSourceSidebar } from './DataSourceSidebar';
 import { RecentQuestions, RecentQuestionNavigator } from './RecentQuestions';
+import { YunjiDataSourceDrawer } from './YunjiDataSourceDrawer';
 import { ThreadHeader } from './ThreadHeader';
 import { ExampleSession, exampleSessions, ExampleSessionCard, fetchExampleSessions } from './ExampleSessions';
 import { useDataRefresh, useDerivedTableRefresh } from '../app/useDataRefresh';
@@ -1114,6 +1115,7 @@ export const DataFormulatorFC = ({ }) => {
                 />
                 <RecentQuestions />
                 <RecentQuestionNavigator />
+                <YunjiDataSourceDrawer />
                 {/* Loading overlay for session loading */}
                 <Backdrop
                     open={sessionLoading}

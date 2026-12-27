@@ -32,9 +32,11 @@ import { compile } from 'vega-lite';
 import { parse, View } from 'vega';
 import _ from 'lodash';
 
-/** Thumbnail rendering dimensions (matches DataThread's 100×80 spec assembly) */
-const THUMB_WIDTH = 120;
-const THUMB_HEIGHT = 90;
+/** Thumbnail rendering dimensions. Raised from 120×90 to 240×180 so the
+ *  Databao-style chat chart card (shown up to 240px wide in the thread) is 1:1
+ *  instead of an upscaled 120px bitmap. */
+const THUMB_WIDTH = 240;
+const THUMB_HEIGHT = 180;
 
 /** Full-size base rendering dimensions */
 const FULL_WIDTH = 300;

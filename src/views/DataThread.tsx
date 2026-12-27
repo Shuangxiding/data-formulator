@@ -35,6 +35,8 @@ import { loadTable } from '../app/tableThunks';
 import { AppDispatch } from '../app/store';
 import { resetYunjiSessionView, setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 import dfLogo from '../assets/df-logo.svg';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 import DeleteIcon from '@mui/icons-material/Delete';
 import PersonIcon from '@mui/icons-material/Person';
@@ -528,6 +530,8 @@ let SingleThreadGroupView: FC<{
     usedIntermediateTableIds: string[],
     globalHighlightedTableIds: string[],
     focusedThreadLeafId?: string, // The leaf table ID of the thread containing the focused table
+    /** Doubao chat rendering for the focused single-round view. */
+    chatMode?: boolean,
     sx?: SxProps
 }> = function ({
     threadLabel,
@@ -540,11 +544,14 @@ let SingleThreadGroupView: FC<{
     usedIntermediateTableIds,
     globalHighlightedTableIds,
     focusedThreadLeafId,
+    chatMode = false,
     sx
 }) {
     // Declared before the timeline builders: `pushInteractionEntries` runs
     // during construction and needs this flag (a later `const` would be a TDZ).
     const MINIMAL_THREAD_VIEW = isMinimalThreadView();
+    const CHAT_MODE = MINIMAL_THREAD_VIEW && !!chatMode;
+    const [processExpanded, setProcessExpanded] = useState(false);
 
     let tables = useSelector(dfSelectors.getAllTables);
     const derivedTables = useSelector(dfSelectors.getDerivedTables);
@@ -789,6 +796,7 @@ let SingleThreadGroupView: FC<{
         // is carried by the focus ring / border, not a coloured fill.
         primaryBgColor: theme.palette.action.hover as string,
         t,
+        chatStyle: CHAT_MODE,
     };
 
     let _buildTableCard = (tableId: string) => {
@@ -812,7 +820,7 @@ let SingleThreadGroupView: FC<{
     });
 
     // Build a flat sequence of timeline items: [trigger, table, charts, trigger, table, charts, ...]
-    type TimelineItem = { key: string; element: React.ReactNode; type: 'used-table' | 'trigger' | 'table' | 'chart' | 'leaf-trigger' | 'leaf-table' | 'artifact' | 'merge'; highlighted: boolean; tableId?: string; chartType?: string; isRunning?: boolean; isClarifying?: boolean; isCompleted?: boolean; interactionEntry?: InteractionEntry; reportId?: string; stepLabel?: string; gutterIcon?: React.ReactNode };
+    type TimelineItem = { key: string; element: React.ReactNode; type: 'used-table' | 'trigger' | 'table' | 'chart' | 'leaf-trigger' | 'leaf-table' | 'artifact' | 'merge'; highlighted: boolean; tableId?: string; chartType?: string; isRunning?: boolean; isClarifying?: boolean; isCompleted?: boolean; interactionEntry?: InteractionEntry; reportId?: string; stepLabel?: string; gutterIcon?: React.ReactNode; chatRole?: 'user' | 'assistant' | 'process' | 'artifact' };
     let timelineItems: TimelineItem[] = [];
 
     // Each running/clarifying draft should produce at most ONE banner per
@@ -912,6 +920,7 @@ let SingleThreadGroupView: FC<{
                     timelineItems.push({
                         key: `${keyPrefix}-conv-${tableId}-${ei}`,
                         type: triggerType,
+                        chatRole: 'process',
                         highlighted,
                         element: <ResolvedConversationCard pairs={pairs} highlighted={highlighted} sourceTableId={tableId} />,
                         interactionEntry: pairs[pairs.length - 1].userEntry,
@@ -933,8 +942,14 @@ let SingleThreadGroupView: FC<{
             timelineItems.push({
                 key: `${keyPrefix}-${entry.role}-${tableId}-${ei}`,
                 type: triggerType,
+                // Doubao chat roles: the user's own words are messages; agent
+                // instructions / step narration fold into the process block.
+                // Prompts that were composed by the system (starter chips, report /
+                // ideas templates, a clarify turn's own question) carry `origin`
+                // and fold into the process block instead of posing as the user.
+                chatRole: entry.from === 'user' && !entry.origin ? 'user' : 'process',
                 highlighted,
-                element: <InteractionEntryCard entry={enrichedEntry} highlighted={highlighted} resolved={isResolved} minimal={MINIMAL_THREAD_VIEW} />,
+                element: <InteractionEntryCard entry={enrichedEntry} highlighted={highlighted} resolved={isResolved} minimal={MINIMAL_THREAD_VIEW} inProcess={!!entry.origin} />,
                 interactionEntry: entry,
                 ...extraProps,
             });
@@ -957,6 +972,7 @@ let SingleThreadGroupView: FC<{
                     timelineItems.push({
                         key: `${keyPrefix}-merge-${tableId}-${ei}`,
                         type: 'merge',
+                        chatRole: 'process',
                         highlighted,
                         element: (
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '6px', rowGap: 0, color: mergeColor, fontSize: textVar.xs }}>
@@ -1242,7 +1258,7 @@ let SingleThreadGroupView: FC<{
             </Card>
         );
         return {
-            key: `report-${report.id}`, type: 'artifact' as const, highlighted: rowHL,
+            key: `report-${report.id}`, type: 'artifact' as const, chatRole: 'artifact' as const, highlighted: rowHL,
             reportId: report.id, gutterIcon, element: card,
         };
     };
@@ -1313,6 +1329,74 @@ let SingleThreadGroupView: FC<{
             bgcolor: alpha(theme.palette.primary.main, 0.08),
             color: theme.palette.primary.main,
         } as const;
+
+        // ── Doubao-style assistant message (minimal view) ──────────────────
+        // Avatar on the left, plain markdown prose on the right — no card
+        // chrome and no 2-line clamp (the insight is the reply, show it in
+        // full). Clicking still focuses the turn; delete floats top-right.
+        if (minimalView) {
+            const mdContent = turn.content || preview;
+            const assistantEl = (
+                <Box
+                    data-yunji-msg="assistant"
+                    className={`data-thread-card ${isFocused ? 'selected-card' : ''}`}
+                    onClick={() => dispatch(dfActions.setFocused({ type: 'text', textId: turn.id }))}
+                    sx={{
+                        display: 'flex', alignItems: 'flex-start', gap: 1.25,
+                        width: '100%', minWidth: 0, position: 'relative',
+                        py: 0.25, cursor: 'pointer',
+                        '& .textturn-delete-btn': { opacity: 0, transition: 'opacity 0.15s' },
+                        '&:hover .textturn-delete-btn': { opacity: 1 },
+                    }}
+                >
+                    <Box component="img" src={dfLogo} alt="" aria-hidden="true" sx={{
+                        width: 28, height: 28, borderRadius: '50%', flexShrink: 0, mt: '1px',
+                        objectFit: 'cover', backgroundColor: 'transparent',
+                    }} />
+                    <Box sx={{
+                        flex: 1, minWidth: 0,
+                        fontSize: 15, lineHeight: 1.75, color: 'text.primary',
+                        fontWeight: awaitingAnswer ? 500 : 400,
+                        wordBreak: 'break-word', overflowWrap: 'anywhere',
+                        '& > :first-of-type': { mt: 0 },
+                        '& > :last-child': { mb: 0 },
+                        '& p': { mt: 0, mb: '8px' },
+                        '& ul, & ol': { mt: 0, mb: '8px', pl: '20px' },
+                        '& li': { mb: '2px' },
+                        '& strong': { fontWeight: 600 },
+                        '& h1, & h2, & h3, & h4': { fontSize: 15.5, fontWeight: 600, mt: '10px', mb: '6px' },
+                        '& code': { fontSize: 13, px: '4px', py: '1px', borderRadius: '4px', bgcolor: alpha(theme.palette.text.primary, 0.06) },
+                        '& pre': { p: 1, borderRadius: '8px', bgcolor: alpha(theme.palette.text.primary, 0.05), overflowX: 'auto' },
+                        '& table': { fontSize: 13, borderCollapse: 'collapse' },
+                        '& th, & td': { border: `1px solid ${theme.palette.divider}`, px: '6px', py: '2px' },
+                    }}>
+                        {turn.form
+                            ? <Typography sx={{ fontSize: 15, lineHeight: 1.6 }}>{formStatus}</Typography>
+                            : <Markdown remarkPlugins={[remarkGfm]}>{mdContent}</Markdown>}
+                    </Box>
+                    {!hasDependents && (
+                        <Tooltip title={t('chartRec.pauseDelete')}>
+                            <IconButton className="textturn-delete-btn" size="small" color="error"
+                                sx={{
+                                    position: 'absolute', top: 0, right: 0, p: 0.25,
+                                    bgcolor: alpha(theme.palette.background.paper, 0.75),
+                                    backdropFilter: 'blur(2px)',
+                                    '&:hover': { bgcolor: alpha(theme.palette.error.main, 0.14), transform: 'scale(1.1)' },
+                                }}
+                                onClick={(e) => { e.stopPropagation(); dispatch(dfActions.removeTextTurn(turn.id)); }}
+                            >
+                                <DeleteIcon sx={{ fontSize: iconVar.md }} />
+                            </IconButton>
+                        </Tooltip>
+                    )}
+                </Box>
+            );
+            return {
+                key: `textturn-${turn.id}`, type: 'artifact' as const, chatRole: 'assistant' as const,
+                highlighted: rowHL, gutterIcon, element: assistantEl,
+            };
+        }
+
         const card = (
             <Card className={`data-thread-card ${isFocused ? 'selected-card' : ''}`} elevation={0}
                 sx={{
@@ -1411,7 +1495,7 @@ let SingleThreadGroupView: FC<{
             </Box>
         );
         return {
-            key: `textturn-${turn.id}`, type: 'artifact' as const, highlighted: rowHL,
+            key: `textturn-${turn.id}`, type: 'artifact' as const, chatRole: 'assistant' as const, highlighted: rowHL,
             gutterIcon, element,
         };
     };
@@ -1421,7 +1505,8 @@ let SingleThreadGroupView: FC<{
     const pushSingleTurn = (turn: TextTurn, keyNode: string, highlighted: boolean, triggerType: 'trigger' | 'leaf-trigger') => {
         if (turn.prompt) {
             pushInteractionEntries(
-                [{ from: 'user', to: 'data-agent', role: 'prompt', content: turn.prompt, timestamp: turn.createdAt }],
+                [{ from: 'user', to: 'data-agent', role: 'prompt', content: turn.prompt, timestamp: turn.createdAt,
+                   ...(turn.textKind === 'clarify' ? { origin: 'clarify_prompt' as const } : {}) }],
                 keyNode, triggerType, highlighted, `textturn-prompt-${turn.id}`,
             );
         }
@@ -1449,6 +1534,7 @@ let SingleThreadGroupView: FC<{
         timelineItems.push({
             key: `turn-chain-toggle-${chainId}`,
             type: 'artifact' as const,
+            chatRole: 'process',
             highlighted: false,
             gutterIcon: <ForumOutlinedIcon sx={{ width: 14, height: 14, color: 'rgba(0,0,0,0.25)' }} />,
             element: (
@@ -1549,7 +1635,7 @@ let SingleThreadGroupView: FC<{
             if (usedIntermediateTableIds.includes(table.id)) continue;
             buildChartCards(
                 chartElements.filter(ce => ce.tableId === table.id),
-                focusedChartId, collapsed,
+                focusedChartId, collapsed, CHAT_MODE,
             ).forEach((el, i) => timelineItems.push({
                 key: `loaded-chart-${table.id}-${i}`,
                 type: 'chart',
@@ -1639,7 +1725,7 @@ let SingleThreadGroupView: FC<{
         if (ownsOriginArtifacts) {
             buildChartCards(
                 chartElements.filter(ce => ce.tableId === originTableId),
-                focusedChartId, collapsed,
+                focusedChartId, collapsed, CHAT_MODE,
             ).forEach((el, i) => timelineItems.push({
                 key: `origin-chart-${originTableId}-${i}`,
                 type: 'chart',
@@ -2071,6 +2157,134 @@ let SingleThreadGroupView: FC<{
     };
 
 
+    // ── Doubao-style chat rendering (focused single-round view only) ──────
+    // Roles come from `chatRole` set by the builders; anything without one
+    // falls back on the timeline item type. The multi-column / full-history
+    // layouts keep the classic rows so their column-height budget stays exact.
+    const chatRoleOf = (it: any): 'user' | 'assistant' | 'process' | 'artifact' => {
+        if (it.chatRole) return it.chatRole;
+        if (it.type === 'chart') return 'artifact';
+        return 'process';
+    };
+
+    const chatDisplayItems: any[] = (() => {
+        if (!CHAT_MODE) return timelineItems;
+        const roles = timelineItems.map((it: any) => chatRoleOf(it));
+        type Run = { start: number; end: number; items: any[] };
+        const runs: Run[] = [];
+        for (let i = 0; i < timelineItems.length; i++) {
+            if (roles[i] !== 'process') continue;
+            const start = i;
+            while (i + 1 < timelineItems.length && roles[i + 1] === 'process') i++;
+            runs.push({ start, end: i, items: timelineItems.slice(start, i + 1) });
+        }
+        if (runs.length === 0) return timelineItems;
+        const blockAt = new Map<number, any[]>();
+        const skip = new Set<number>();
+        for (const r of runs) for (let k = r.start; k <= r.end; k++) skip.add(k);
+        let nextRun = 0;
+        // A leading process run (source table / root card) folds into the next
+        // process block, so the first thing after the user's question is ONE
+        // folded "analysis" line rather than two separate blocks.
+        if (runs.length >= 2 && runs[0].start === 0) {
+            blockAt.set(runs[1].start, [...runs[0].items, ...runs[1].items]);
+            nextRun = 2;
+        }
+        for (let ri = nextRun; ri < runs.length; ri++) {
+            blockAt.set(runs[ri].start, runs[ri].items);
+        }
+        const out: any[] = [];
+        for (let i = 0; i < timelineItems.length; i++) {
+            if (blockAt.has(i)) {
+                out.push({
+                    key: `process-group-${i}`, type: 'process', chatRole: 'process',
+                    processGroup: true, highlighted: false, processItems: blockAt.get(i),
+                });
+            }
+            if (skip.has(i)) continue;
+            out.push(timelineItems[i]);
+        }
+        return out;
+    })();
+
+    const renderChatItem = (item: any) => {
+        if (item.processGroup) {
+            const items = item.processItems as any[];
+            const stepCount = items.length;
+            return (
+                <Box key={`chat-row-${item.key}`} data-yunji-msg="process" sx={{ width: '100%', minWidth: 0, px: 1, py: 0.75 }}>
+                    <Box
+                        role="button"
+                        aria-expanded={processExpanded}
+                        onClick={() => setProcessExpanded(v => !v)}
+                        sx={{
+                            display: 'inline-flex', alignItems: 'center', gap: 0.75,
+                            cursor: 'pointer', userSelect: 'none',
+                            fontSize: 12.5, color: 'text.secondary',
+                            '&:hover': { color: 'text.primary' },
+                        }}
+                    >
+                        <AutoAwesomeIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
+                        <span>{t('chat.processDone', { defaultValue: '已完成分析' })}</span>
+                        <span style={{ opacity: 0.6 }}>·</span>
+                        <span>{t('chat.stepsCount', { count: stepCount, defaultValue: `${stepCount} 步` })}</span>
+                        <ExpandMoreIcon sx={{
+                            fontSize: 18, transition: 'transform 0.15s',
+                            transform: processExpanded ? 'rotate(180deg)' : 'none',
+                        }} />
+                    </Box>
+                    {processExpanded && (
+                        <Box data-yunji-process-steps sx={{
+                            mt: 0.75, pl: 1.25, ml: 0.5,
+                            borderLeft: `2px solid ${alpha(theme.palette.text.primary, 0.06)}`,
+                            display: 'flex', flexDirection: 'column', gap: '4px',
+                            // Doubao chat: expanded process steps read as quiet
+                            // one-line rows — flatten the legacy full-width table
+                            // cards / instruction cards / table boxes inside the fold.
+                            '& > [data-yunji-process-step]': {
+                                display: 'flex', alignItems: 'flex-start', gap: '6px', minWidth: 0,
+                                '&::before': {
+                                    content: '""', flex: '0 0 auto', width: 4, height: 4, borderRadius: '50%',
+                                    mt: '7px', backgroundColor: alpha(theme.palette.text.primary, 0.22),
+                                },
+                                '& > *': { minWidth: 0, flex: 1 },
+                            },
+                            '& .data-thread-card-wrapper': { width: '100%' },
+                            '& .MuiCard-root.data-thread-card': {
+                                boxShadow: 'none !important', border: 'none', backgroundColor: 'transparent',
+                                borderRadius: 0, padding: 0, margin: 0, minHeight: 0,
+                            },
+                            '& .MuiCard-root.data-thread-card > div': { padding: '0 !important' },
+                            '& .MuiTypography-root': { fontSize: '12.5px !important', lineHeight: 1.55, color: 'inherit' },
+                            '& .delete-table-btn': { display: 'none' },
+                            '& svg': { fontSize: '14px' },
+                        }}>
+                            {items.map((gi: any) => (
+                                <Box key={`pstep-${gi.key}`} data-yunji-process-step={gi.key} sx={{ minWidth: 0 }}>{gi.element}</Box>
+                            ))}
+                        </Box>
+                    )}
+                </Box>
+            );
+        }
+        const role = chatRoleOf(item);
+        return (
+            <Box key={`chat-row-${item.key}`} data-yunji-chat-row={role} data-thread-item={item.key} sx={{
+                width: '100%', minWidth: 0, px: 1,
+                py: role === 'user' ? 0.75 : 1,
+                display: 'flex',
+                justifyContent: role === 'user' ? 'flex-end' : 'flex-start',
+            }}>
+                <Box sx={{
+                    minWidth: 0, maxWidth: '100%',
+                    ...(role === 'user' ? { width: '100%', display: 'flex', justifyContent: 'flex-end' } : { width: '100%' }),
+                }}>
+                    {item.element}
+                </Box>
+            </Box>
+        );
+    };
+
     return <Box sx={{ ...sx, 
             '& .selected-card': { 
                 boxShadow: `0 0 0 2px ${theme.palette.primary.light}`,
@@ -2087,11 +2301,16 @@ let SingleThreadGroupView: FC<{
                 borderColor: 'transparent',
                 margin: '1px 0',
             },
+            // Doubao chat view: chart thumbnails read as a picture card, not a
+            // 96px favicon — the cached thumbnail is 240x180 backing pixels.
+            ...(CHAT_MODE ? {
+                '& .vega-thumbnail img': { maxWidth: '240px !important', maxHeight: '200px !important', width: 'auto', height: 'auto' },
+            } : {}),
             padding: '6px',
         }}
         >
         <div style={{ padding: '2px 4px 2px 4px', marginTop: 0, direction: 'ltr' }}>
-            {!isSplitThread && (() => {
+            {!CHAT_MODE && !isSplitThread && (() => {
                 const hlColor = theme.palette.primary.main;
                 const nhColor = 'rgba(0,0,0,0.35)';
                 const connColor = MINIMAL_THREAD_VIEW ? 'transparent'
@@ -2127,7 +2346,7 @@ let SingleThreadGroupView: FC<{
                 </Box>
                 );
             })()}
-            {isSplitThread && (() => {
+            {!CHAT_MODE && isSplitThread && (() => {
                 // Continuation header: a small "↑ continued" chip on a dashed
                 // gutter.  The parent chip immediately below identifies the
                 // carry-over table, and the segment's first real content is
@@ -2156,8 +2375,10 @@ let SingleThreadGroupView: FC<{
                     </Box>
                 );
             })()}
-            {timelineItems.map((item, index) => renderTimelineItem(item, index, index === timelineItems.length - 1, timelineItems[index + 1]?.highlighted ?? false))}
-            {hasContinuationBelow && (() => {
+            {CHAT_MODE
+                ? chatDisplayItems.map((item: any) => renderChatItem(item))
+                : timelineItems.map((item, index) => renderTimelineItem(item, index, index === timelineItems.length - 1, timelineItems[index + 1]?.highlighted ?? false))}
+            {!CHAT_MODE && hasContinuationBelow && (() => {
                 return (
                     <Box sx={{ display: 'flex', flexDirection: 'row' }}>
                         <Box sx={{
@@ -3474,6 +3695,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         return <SingleThreadGroupView
             key={entry.key}
             threadLabel={entry.threadLabel}
+            chatMode={focusedIdx >= 0}
             isSplitThread={focusedIdx >= 0 ? false : entry.isSplitThread}
             hasContinuationBelow={focusedIdx >= 0 ? false : entry.hasContinuationBelow}
             isRootless={entry.isRootless}
@@ -3498,34 +3720,6 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
             height: 'calc(100% - 16px)',
             width: panelWidth,
         }}>
-            {/* Focus-turn navigation: the timeline is replaced by one round. */}
-            {focusedIdx >= 0 && (
-                <Box sx={{
-                    display: 'flex', alignItems: 'center', gap: 0.5,
-                    px: 1, py: 0.5, borderBottom: `0.5px solid ${theme.palette.divider}`,
-                }}>
-                    <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: textVar.xs, color: 'text.secondary' }}>
-                        {t('dataThread.roundIndicator', {
-                            current: focusPos + 1, total: focusableIndices.length,
-                            defaultValue: `第 ${focusPos + 1} / ${focusableIndices.length} 轮`,
-                        })}
-                    </Typography>
-                    <Button size="small" disabled={focusPos <= 0}
-                        onClick={() => setFocusedTurnKey(allThreadEntries[focusableIndices[focusPos - 1]].key)}
-                        sx={{ textTransform: 'none', fontSize: textVar.xs, minHeight: 0, py: 0.25 }}>
-                        {t('dataThread.prevRound', { defaultValue: '上一轮' })}
-                    </Button>
-                    <Button size="small" disabled={focusPos >= focusableIndices.length - 1}
-                        onClick={() => setFocusedTurnKey(allThreadEntries[focusableIndices[focusPos + 1]].key)}
-                        sx={{ textTransform: 'none', fontSize: textVar.xs, minHeight: 0, py: 0.25 }}>
-                        {t('dataThread.nextRound', { defaultValue: '下一轮' })}
-                    </Button>
-                    <Button size="small" onClick={() => setFocusExpanded(true)}
-                        sx={{ textTransform: 'none', fontSize: textVar.xs, minHeight: 0, py: 0.25 }}>
-                        {t('dataThread.showAllRounds', { defaultValue: '显示全部' })}
-                    </Button>
-                </Box>
-            )}
             <Box sx={{
                 display: 'flex',
                 flexDirection: 'row',
