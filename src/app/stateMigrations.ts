@@ -25,10 +25,69 @@
  *    (a "session is newer" guard can be added later if needed).
  */
 
+import zhCommon from '../i18n/locales/zh/common.json';
+import enCommon from '../i18n/locales/en/common.json';
+
 /** Current persisted-state schema version. Bump when adding a migration. */
-export const DF_STATE_VERSION = 4;
+export const DF_STATE_VERSION = 5;
 
 type SavedState = Record<string, any>;
+
+/**
+ * Prompts the UI submits on the user's behalf (chartRec.exploreIdeasPrompt /
+ * reportPrompt). Historical sessions stored these as plain user prompts — they
+ * get folded into the process block once tagged with `origin: 'template'`.
+ */
+const TEMPLATE_PROMPTS: Set<string> = new Set<string>(
+    [zhCommon, enCommon].flatMap((locale: any) => [
+        locale?.chartRec?.exploreIdeasPrompt,
+        locale?.chartRec?.reportPrompt,
+    ]).filter((text: unknown): text is string => typeof text === 'string' && text.trim() !== ''),
+);
+
+/**
+ * Prompt-origin backfill (Doubao-style chat surface): entry.origin tells the
+ * thread which prompts were generated for the user (starter question chips,
+ * report / explore-ideas templates). Older sessions predate the field, so
+ * their machine prompts render as user bubbles. Tag entries whose content is
+ * one of this session's starter questions, or equals a UI template prompt —
+ * everything else stays a real user message.
+ */
+function backfillPromptOrigins(interactions: any[], starters: Set<string>): any[] {
+    let changed = false;
+    const next = interactions.map((entry: any) => {
+        if (!entry || entry.from !== 'user' || entry.role !== 'prompt' || entry.origin) return entry;
+        const text = typeof entry.content === 'string' ? entry.content.trim() : '';
+        if (!text) return entry;
+        const origin = starters.has(text)
+            ? 'starter'
+            : (TEMPLATE_PROMPTS.has(text) ? 'template' : undefined);
+        if (!origin) return entry;
+        changed = true;
+        return { ...entry, origin };
+    });
+    return changed ? next : interactions;
+}
+
+function tagTablePromptOrigins(tables: any, starters: Set<string>): any {
+    if (!Array.isArray(tables)) return tables;
+    let tablesChanged = false;
+    const next = tables.map((table: any) => {
+        const interaction = table?.derive?.trigger?.interaction;
+        if (!Array.isArray(interaction)) return table;
+        const tagged = backfillPromptOrigins(interaction, starters);
+        if (tagged === interaction) return table;
+        tablesChanged = true;
+        return {
+            ...table,
+            derive: {
+                ...table.derive,
+                trigger: { ...table.derive.trigger, interaction: tagged },
+            },
+        };
+    });
+    return tablesChanged ? next : tables;
+}
 
 /**
  * Closing answers used to live inline on a table's trigger as a `summary`
@@ -309,6 +368,49 @@ const MIGRATIONS: Migration[] = [
                 generatedReports,
                 textTurns,
                 __stateVersion: 4,
+            };
+        },
+    },
+    {
+        // Doubao-style chat surface: historical derive triggers hold user
+        // prompts with no `origin`. Tag machine-generated ones (starter
+        // question chips / report & explore-ideas templates) so the thread
+        // folds them into the process block instead of showing them as typed
+        // messages. Real user prompts are untouched.
+        to: 5,
+        migrate: (s) => {
+            const starters = new Set<string>();
+            for (const value of Object.values(s.starterQuestions || {})) {
+                const questions = (value as any)?.questions;
+                if (Array.isArray(questions)) {
+                    for (const q of questions) {
+                        if (typeof q === 'string' && q.trim()) starters.add(q.trim());
+                    }
+                }
+            }
+            const derivedTables = tagTablePromptOrigins(s.derivedTables, starters);
+            const draftNodes = tagTablePromptOrigins(s.draftNodes, starters);
+            // Clarify answers recorded on text turns (e.g. a template report
+            // request picked from a clarify) are shown as user prompts too.
+            let textTurnsChanged = false;
+            const textTurns = Array.isArray(s.textTurns)
+                ? s.textTurns.map((turn: any) => {
+                    if (!turn || turn.answerOrigin) return turn;
+                    const text = typeof turn.answer === 'string' ? turn.answer.trim() : '';
+                    if (!text || !TEMPLATE_PROMPTS.has(text)) return turn;
+                    textTurnsChanged = true;
+                    return { ...turn, answerOrigin: 'template' };
+                })
+                : s.textTurns;
+            if (derivedTables === s.derivedTables && draftNodes === s.draftNodes && !textTurnsChanged) {
+                return { ...s, __stateVersion: 5 };
+            }
+            return {
+                ...s,
+                ...(derivedTables !== s.derivedTables ? { derivedTables } : {}),
+                ...(draftNodes !== s.draftNodes ? { draftNodes } : {}),
+                ...(textTurnsChanged ? { textTurns } : {}),
+                __stateVersion: 5,
             };
         },
     },

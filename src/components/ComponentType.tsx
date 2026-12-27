@@ -166,6 +166,10 @@ export interface TextTurn {
     /** The user's response to this clarify, shown in the resolved read-only view
      *  (question → answer). */
     answer?: string;
+    /** Set when `answer` was a UI template prompt (e.g. 「撰写一份报告」) rather
+     *  than text the user typed — the thread folds such answers into the
+     *  process block instead of showing a user bubble. */
+    answerOrigin?: InteractionEntry['origin'];
     /**
      * The thread node this turn FOLLOWS (design-docs/42) — the SINGLE authored
      * edge that places the turn in the thread. Captured once at ask time: the

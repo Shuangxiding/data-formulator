@@ -1,0 +1,361 @@
+version: '1.1'
+created_at: '2026-12-26T09:14:22.807198+00:00'
+updated_at: '2026-12-26T16:27:31.551807+00:00'
+tables:
+  demo_dwd_dwd_demo_visit:
+    source_type: data_loader
+    filename: demo_dwd_dwd_demo_visit.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:15:34.737659+00:00'
+    content_hash: 2231032dd25a1a6430558d8927d5fe36
+    file_size: 320690
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_dwd.dwd_demo_visit
+    import_options:
+      size: 20000
+      columns:
+      - visit_id
+      - pat_id
+      - age_text
+      - age_years
+      - sex
+      - admit_time
+      - discharge_time
+      - admit_dept
+      - discharge_dept
+      - main_diag_code
+      - main_diag_name
+      - age_group
+      - los_days
+      - admit_month
+      - is_infant
+      data_operation:
+        operation_id: ecb39d20-c776-43d3-9bc5-a138bf8ad403
+        plan_hash: a1e9a630e17630c642072efb569b63de782f2e420798c7c6dee698bd796191c6
+        step_index: 0
+        source_id: mysql:demo2023
+        table_key: demo_dwd.dwd_demo_visit
+    last_synced: '2026-12-26T09:15:34.737659+00:00'
+    row_count: 8122
+    columns:
+    - name: visit_id
+      dtype: integer
+    - name: pat_id
+      dtype: string
+    - name: age_text
+      dtype: string
+    - name: age_years
+      dtype: string
+    - name: sex
+      dtype: string
+    - name: admit_time
+      dtype: datetime
+    - name: discharge_time
+      dtype: datetime
+    - name: admit_dept
+      dtype: string
+    - name: discharge_dept
+      dtype: string
+    - name: main_diag_code
+      dtype: string
+    - name: main_diag_name
+      dtype: string
+    - name: age_group
+      dtype: string
+    - name: los_days
+      dtype: integer
+    - name: admit_month
+      dtype: string
+    - name: is_infant
+      dtype: integer
+    description: SRM2023 DWD 就诊明细
+  demo_dwd_dwd_demo_diagnosis:
+    source_type: data_loader
+    filename: demo_dwd_dwd_demo_diagnosis.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:15:35.281809+00:00'
+    content_hash: fb49ba7cabceb81c86161873b80098c4
+    file_size: 966577
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_dwd.dwd_demo_diagnosis
+    import_options:
+      size: 100000
+      columns:
+      - diag_id
+      - visit_id
+      - pat_id
+      - code
+      - diag_name
+      - is_main
+      - type_name
+      - icd_chapter
+      data_operation:
+        operation_id: ecb39d20-c776-43d3-9bc5-a138bf8ad403
+        plan_hash: a1e9a630e17630c642072efb569b63de782f2e420798c7c6dee698bd796191c6
+        step_index: 1
+        source_id: mysql:demo2023
+        table_key: demo_dwd.dwd_demo_diagnosis
+    last_synced: '2026-12-26T09:15:35.281809+00:00'
+    row_count: 66934
+    columns:
+    - name: diag_id
+      dtype: integer
+    - name: visit_id
+      dtype: integer
+    - name: pat_id
+      dtype: string
+    - name: code
+      dtype: string
+    - name: diag_name
+      dtype: string
+    - name: is_main
+      dtype: integer
+    - name: type_name
+      dtype: string
+    - name: icd_chapter
+      dtype: string
+    description: SRM2023 DWD 诊断明细
+  demo_dwd_dwd_demo_transfer_48h:
+    source_type: data_loader
+    filename: demo_dwd_dwd_demo_transfer_48h.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:15:35.388300+00:00'
+    content_hash: 42ee079c63e38ac2a15ddaa43aa0e04e
+    file_size: 33985
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_dwd.dwd_demo_transfer_48h
+    import_options:
+      size: 50000
+      columns:
+      - transfer_id
+      - visit_id
+      - pat_id
+      - direction
+      - transfer_time
+      - from_dept
+      - to_dept
+      - icu_flag
+      - admit_dept
+      - hours_to_transfer
+      - within_48h
+      data_operation:
+        operation_id: ecb39d20-c776-43d3-9bc5-a138bf8ad403
+        plan_hash: a1e9a630e17630c642072efb569b63de782f2e420798c7c6dee698bd796191c6
+        step_index: 2
+        source_id: mysql:demo2023
+        table_key: demo_dwd.dwd_demo_transfer_48h
+    last_synced: '2026-12-26T09:15:35.388300+00:00'
+    row_count: 1456
+    columns:
+    - name: transfer_id
+      dtype: integer
+      description: 转科记录ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: direction
+      dtype: string
+      description: IN/OUT
+    - name: transfer_time
+      dtype: datetime
+      description: 文本推导的转科时间
+    - name: from_dept
+      dtype: string
+      description: 推导的转出科室
+    - name: to_dept
+      dtype: string
+      description: 推导的转入科室
+    - name: icu_flag
+      dtype: integer
+      description: 1=转入或转出涉及ICU
+    - name: admit_dept
+      dtype: string
+      description: 入院科室
+    - name: hours_to_transfer
+      dtype: string
+      description: 转科时间-入院时间（小时）
+    - name: within_48h
+      dtype: integer
+      description: 1=<=48小时且非ICU
+    description: DWD 转科结构化（文本推导，可审计）
+  d_dept_volume_top:
+    source_type: data_loader
+    filename: d_dept_volume_top.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:16:28.002347+00:00'
+    content_hash: 8eb019a712206cf59baa45f1bc46f991
+    file_size: 3765
+    last_synced: '2026-12-26T09:16:28.002347+00:00'
+    row_count: 20
+    columns:
+    - name: dept_label
+      dtype: string
+    - name: visits
+      dtype: integer
+    - name: ward
+      dtype: string
+  d_diagnosis_composition:
+    source_type: data_loader
+    filename: d_diagnosis_composition.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:16:30.548897+00:00'
+    content_hash: 48cfa988f2eb0e8a12b96a2ccdce5e5f
+    file_size: 3168
+    last_synced: '2026-12-26T09:16:30.548897+00:00'
+    row_count: 12
+    columns:
+    - name: disease_cat
+      dtype: string
+    - name: visits
+      dtype: integer
+    - name: share_pct
+      dtype: number
+  d_los_by_cat_vs_baseline:
+    source_type: data_loader
+    filename: d_los_by_cat_vs_baseline.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:16:34.126015+00:00'
+    content_hash: ed99a5d9425e148e963411896a8aa3fa
+    file_size: 3061
+    last_synced: '2026-12-26T09:16:34.126015+00:00'
+    row_count: 24
+    columns:
+    - name: disease_cat
+      dtype: string
+    - name: days
+      dtype: number
+    - name: series
+      dtype: string
+  d_neuro_transfer_flow:
+    source_type: data_loader
+    filename: d_neuro_transfer_flow.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:16:38.276302+00:00'
+    content_hash: 69612d76b174dee3c3c82d991342ce09
+    file_size: 3441
+    last_synced: '2026-12-26T09:16:38.276302+00:00'
+    row_count: 4
+    columns:
+    - name: counterpart
+      dtype: string
+    - name: records
+      dtype: integer
+    - name: flow_type
+      dtype: string
+  d_age_profile:
+    source_type: data_loader
+    filename: d_age_profile.parquet
+    file_type: parquet
+    created_at: '2026-12-26T09:16:43.060754+00:00'
+    content_hash: d9d0442b039475e9f2f9020e49a8dc7c
+    file_size: 2809
+    last_synced: '2026-12-26T09:16:43.060754+00:00'
+    row_count: 8
+    columns:
+    - name: age_group
+      dtype: string
+    - name: share_pct
+      dtype: number
+    - name: cohort
+      dtype: string
+  d_dept_volume_top_2:
+    source_type: data_loader
+    filename: d_dept_volume_top_2.parquet
+    file_type: parquet
+    created_at: '2026-12-26T16:27:31.404898+00:00'
+    content_hash: 91fc16ff72b2f2947d92a3a5933ec29a
+    file_size: 3693
+    last_synced: '2026-12-26T16:27:31.404898+00:00'
+    row_count: 15
+    columns:
+    - name: dept_label
+      dtype: string
+    - name: ward
+      dtype: string
+    - name: visits
+      dtype: integer
+  d_diagnosis_composition_2:
+    source_type: data_loader
+    filename: d_diagnosis_composition_2.parquet
+    file_type: parquet
+    created_at: '2026-12-26T16:27:31.293799+00:00'
+    content_hash: f4f8b739de2e821f3d67faf40825da89
+    file_size: 2976
+    last_synced: '2026-12-26T16:27:31.293799+00:00'
+    row_count: 8
+    columns:
+    - name: disease_cat
+      dtype: string
+    - name: visits
+      dtype: integer
+    - name: share_pct
+      dtype: number
+  d_los_by_cat_vs_baseline_2:
+    source_type: data_loader
+    filename: d_los_by_cat_vs_baseline_2.parquet
+    file_type: parquet
+    created_at: '2026-12-26T16:27:31.405869+00:00'
+    content_hash: 5eb1e5f136603a4a0b7a3ffb63e787af
+    file_size: 3536
+    last_synced: '2026-12-26T16:27:31.405869+00:00'
+    row_count: 16
+    columns:
+    - name: disease_cat
+      dtype: string
+    - name: cohort
+      dtype: string
+    - name: days
+      dtype: number
+  d_neuro_transfer_flow_2:
+    source_type: data_loader
+    filename: d_neuro_transfer_flow_2.parquet
+    file_type: parquet
+    created_at: '2026-12-26T16:27:31.330026+00:00'
+    content_hash: b43ae45b53ab367ef4d812dd5bd5a636
+    file_size: 2817
+    last_synced: '2026-12-26T16:27:31.330026+00:00'
+    row_count: 6
+    columns:
+    - name: counterpart
+      dtype: string
+    - name: flow_type
+      dtype: string
+    - name: n_records
+      dtype: integer
+  d_age_profile_2:
+    source_type: data_loader
+    filename: d_age_profile_2.parquet
+    file_type: parquet
+    created_at: '2026-12-26T16:27:31.458047+00:00'
+    content_hash: 9fbb039cc474a8b474404643ebd48f86
+    file_size: 2809
+    last_synced: '2026-12-26T16:27:31.458047+00:00'
+    row_count: 8
+    columns:
+    - name: age_group
+      dtype: string
+    - name: cohort
+      dtype: string
+    - name: share_pct
+      dtype: number

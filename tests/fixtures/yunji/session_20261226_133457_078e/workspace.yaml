@@ -1,0 +1,57 @@
+version: '1.1'
+created_at: '2026-12-26T05:34:57.691645+00:00'
+updated_at: '2026-12-26T06:09:47.723677+00:00'
+tables:
+  data_k8ra:
+    source_type: data_loader
+    filename: data_k8ra.parquet
+    file_type: parquet
+    created_at: '2026-12-26T05:37:21.987994+00:00'
+    content_hash: 527bbc36112a9b88ac5290edd2ceb2d0
+    file_size: 5163
+    last_synced: '2026-12-26T05:37:21.987994+00:00'
+    row_count: 12
+    columns:
+    - name: 病区
+      dtype: string
+    - name: 月份
+      dtype: string
+    - name: 出院人次
+      dtype: integer
+    - name: 平均住院日
+      dtype: number
+    - name: 床位使用率
+      dtype: number
+    - name: 次均费用
+      dtype: integer
+    original_name: data-k8ra
+  d_alos_diff:
+    source_type: data_loader
+    filename: d_alos_diff.parquet
+    file_type: parquet
+    created_at: '2026-12-26T05:52:18.626446+00:00'
+    content_hash: 0dbfb68479e7f751f87f4f22aa850e50
+    file_size: 2883
+    last_synced: '2026-12-26T05:52:18.626446+00:00'
+    row_count: 4
+    columns:
+    - name: 病区
+      dtype: string
+    - name: 住院日差值
+      dtype: number
+  d_alos_range:
+    source_type: data_loader
+    filename: d_alos_range.parquet
+    file_type: parquet
+    created_at: '2026-12-26T06:09:47.716856+00:00'
+    content_hash: 9322a92bff9ec0d118f75241853a1285
+    file_size: 3107
+    last_synced: '2026-12-26T06:09:47.716856+00:00'
+    row_count: 8
+    columns:
+    - name: 病区
+      dtype: string
+    - name: 月份
+      dtype: string
+    - name: 平均住院日
+      dtype: number

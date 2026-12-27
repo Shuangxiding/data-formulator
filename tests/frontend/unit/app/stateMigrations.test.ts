@@ -24,8 +24,8 @@ describe('state migrations', () => {
             draftNodes: [{ id: 'draft', anchored: true }],
         });
 
-        expect(DF_STATE_VERSION).toBe(4);
-        expect(migrated.__stateVersion).toBe(4);
+        expect(DF_STATE_VERSION).toBe(5);
+        expect(migrated.__stateVersion).toBe(5);
         expect(migrated).not.toHaveProperty('tables');
         expect(migrated.inputTables).toEqual([
             expect.objectContaining({ id: 'source', source: { kind: 'workspace', tableId: 'source_workspace' } }),
@@ -65,7 +65,7 @@ describe('state migrations', () => {
         expect(migrated.derivedTables).toEqual([derived]);
         expect(migrated.tableSemantics).toEqual([semantics]);
         expect(migrated).not.toHaveProperty('tables');
-        expect(migrated.__stateVersion).toBe(4);
+        expect(migrated.__stateVersion).toBe(5);
     });
 
     it('upgrades an already split pre-release state to v4', () => {
@@ -76,7 +76,7 @@ describe('state migrations', () => {
             tableSemantics: [],
         });
 
-        expect(migrated.__stateVersion).toBe(4);
+        expect(migrated.__stateVersion).toBe(5);
         expect(migrated.inputTables).toEqual([{ kind: 'input-table', id: 'source' }]);
         expect(migrated.loadedTableNodes).toEqual([]);
     });
@@ -129,6 +129,82 @@ describe('state migrations', () => {
         expect(migrated.derivedTables[0]).not.toHaveProperty('threadParentId');
         expect(migrated.draftNodes[0].parentNodeId).toBe('source');
         expect(migrated.generatedReports[0].parentNodeId).toBe('result');
-        expect(migrated.__stateVersion).toBe(4);
+        expect(migrated.__stateVersion).toBe(5);
+    });
+    it('backfills prompt origins for starter questions and UI templates (v5)', () => {
+        const migrated = migrateState({
+            __stateVersion: 4,
+            inputTables: [],
+            loadedTableNodes: [],
+            derivedTables: [{
+                id: 'result',
+                parentNodeId: 'ward-los',
+                derive: {
+                    source: ['ward-los'],
+                    trigger: {
+                        tableId: 'ward-los',
+                        interaction: [
+                            { from: 'user', to: 'data-agent', role: 'prompt', content: 'How has 出院人次 changed over 年月?' },
+                            { from: 'data-agent', to: 'datarec-agent', role: 'instruction', content: 'chart' },
+                        ],
+                    },
+                },
+            }],
+            draftNodes: [{
+                id: 'draft',
+                parentNodeId: 'ward-los',
+                derive: {
+                    trigger: {
+                        interaction: [
+                            { from: 'user', to: 'data-agent', role: 'prompt', content: '帮我决定下一步探索什么 —— 请使用 `clarify` 动作给我 3–5 个选项，先不要替我选。\n\n每个选项应该是一个简短、可点击的方向 —— 比如深入某个细节、换个分析角度、放宽视角、引入另一张表，或者试试统计方法。为每个选项增加**非常简短**的一句话推荐理由（不超过 10 个字）。', displayContent: '接下来应该探索什么呢？' },
+                            { from: 'user', to: 'data-agent', role: 'prompt', content: '帮我按病区画个柱状图', origin: 'starter' },
+                        ],
+                    },
+                },
+            }],
+            starterQuestions: {
+                'ward-los': {
+                    questions: ['Compare 平均住院日 across 病区', 'How has 出院人次 changed over 年月?'],
+                    signature: 'ward-los',
+                },
+            },
+            textTurns: [
+                { id: 'tpl', textKind: 'explain', answered: true, answer: '撰写一份报告，总结本次探索的主要发现。' },
+                { id: 'typed', textKind: 'explain', answered: true, answer: '看平均住院日与出院人次的联动关系' },
+            ],
+        });
+
+        expect(migrated.__stateVersion).toBe(5);
+        expect(migrated.textTurns[0].answerOrigin).toBe('template');
+        expect(migrated.textTurns[1]).not.toHaveProperty('answerOrigin');
+        expect(migrated.derivedTables[0].derive.trigger.interaction[0].origin).toBe('starter');
+        expect(migrated.derivedTables[0].derive.trigger.interaction[1]).not.toHaveProperty('origin');
+        // template prompt folded, existing origin preserved, real user prompt left alone
+        expect(migrated.derivedTables[0].derive.trigger.interaction).toHaveLength(2);
+        expect(migrated.draftNodes[0].derive.trigger.interaction[0].origin).toBe('template');
+        expect(migrated.draftNodes[0].derive.trigger.interaction[1].origin).toBe('starter');
+    });
+
+    it('leaves real user prompts alone and is idempotent at the current version (v5)', () => {
+        const input = {
+            __stateVersion: 5,
+            inputTables: [],
+            loadedTableNodes: [],
+            derivedTables: [{
+                id: 'result',
+                parentNodeId: 'ward-los',
+                derive: {
+                    trigger: {
+                        interaction: [
+                            { from: 'user', to: 'data-agent', role: 'prompt', content: '按病区计算 2026-11 与 2026-09 的平均住院日差值' },
+                        ],
+                    },
+                },
+            }],
+            starterQuestions: { 'ward-los': { questions: ['How has 出院人次 changed over 年月?'], signature: 'ward-los' } },
+        };
+        const migrated = migrateState(input);
+        expect(migrated).toBe(input);
+        expect(migrated.derivedTables[0].derive.trigger.interaction[0]).not.toHaveProperty('origin');
     });
 });

@@ -1519,7 +1519,8 @@ let SingleThreadGroupView: FC<{
         const loadedTables = loadedTablesByTurn.get(turn.id) || [];
         if (turn.answered && turn.answer && loadedTables.length === 0) {
             pushInteractionEntries(
-                [{ from: 'user', to: 'data-agent', role: 'prompt', content: turn.answer }],
+                [{ from: 'user', to: 'data-agent', role: 'prompt', content: turn.answer,
+                   ...(turn.answerOrigin ? { origin: turn.answerOrigin } : {}) }],
                 keyNode, triggerType, highlighted, `textturn-answer-${turn.id}`,
             );
         }

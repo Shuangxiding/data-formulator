@@ -1,0 +1,166 @@
+{
+  "description": "云集回归测试样例会话（由 scripts/yunji_seed_fixtures.py capture 生成）",
+  "capturedAt": "2026-12-27T09:21:48+0800",
+  "maxParquetRows": 50,
+  "keepScratch": false,
+  "sessions": [
+    {
+      "session": "session_20261226_160647_4277",
+      "shrunk": [],
+      "scratch_dropped": true,
+      "purpose": "病区平均住院日：单轮聚焦视图、starter 折叠、图卡、过程展开"
+    },
+    {
+      "session": "session_20261226_133457_078e",
+      "shrunk": [],
+      "scratch_dropped": true,
+      "purpose": "模板问句历史会话（探索建议模板 / clarify）、侧栏第 5 行"
+    },
+    {
+      "session": "session_20261226_163509_fee7",
+      "shrunk": [
+        {
+          "file": "demo_ads_ads_demo_patient_360.parquet",
+          "before": 412851,
+          "after": 27516
+        },
+        {
+          "file": "demo_ads_ads_demo_patient_diag_top.parquet",
+          "before": 299201,
+          "after": 5170
+        },
+        {
+          "file": "demo_ads_ads_demo_patient_timeline.parquet",
+          "before": 307392,
+          "after": 10766
+        },
+        {
+          "file": "demo_dwd_dwd_demo_visit.parquet",
+          "before": 424812,
+          "after": 14351
+        },
+        {
+          "file": "demo_ods_ods_demo_clinical_doc.parquet",
+          "before": 35187356,
+          "after": 66732
+        },
+        {
+          "file": "demo_ods_ods_demo_diagnosis.parquet",
+          "before": 1054856,
+          "after": 9468
+        },
+        {
+          "file": "demo_ods_ods_demo_exam_item.parquet",
+          "before": 8155325,
+          "after": 8955
+        },
+        {
+          "file": "demo_ods_ods_demo_exam_result.parquet",
+          "before": 423902,
+          "after": 4659
+        },
+        {
+          "file": "demo_ods_ods_demo_operation.parquet",
+          "before": 1152253,
+          "after": 50390
+        },
+        {
+          "file": "demo_ods_ods_demo_order.parquet",
+          "before": 1675950,
+          "after": 5189
+        },
+        {
+          "file": "demo_ods_ods_demo_procedure.parquet",
+          "before": 334101,
+          "after": 10036
+        },
+        {
+          "file": "demo_ods_ods_demo_ris_result.parquet",
+          "before": 483646,
+          "after": 6333
+        },
+        {
+          "file": "demo_ods_ods_demo_transfer.parquet",
+          "before": 341051,
+          "after": 14137
+        },
+        {
+          "file": "demo_ods_ods_demo_visit.parquet",
+          "before": 450189,
+          "after": 16758
+        }
+      ],
+      "scratch_dropped": true,
+      "purpose": "患者全息诊疗信息 · SRM2023：2 轮、17 个数据源、报告正文"
+    },
+    {
+      "session": "session_20261226_205043_4047",
+      "shrunk": [
+        {
+          "file": "demo_ods_ods_demo_clinical_doc.parquet",
+          "before": 35187356,
+          "after": 66732
+        },
+        {
+          "file": "demo_ods_ods_demo_diagnosis.parquet",
+          "before": 1054856,
+          "after": 9468
+        },
+        {
+          "file": "demo_ods_ods_demo_exam_item.parquet",
+          "before": 8155325,
+          "after": 8955
+        },
+        {
+          "file": "demo_ods_ods_demo_exam_result.parquet",
+          "before": 423902,
+          "after": 4659
+        },
+        {
+          "file": "demo_ods_ods_demo_operation.parquet",
+          "before": 1152253,
+          "after": 50390
+        },
+        {
+          "file": "demo_ods_ods_demo_order.parquet",
+          "before": 1675950,
+          "after": 5189
+        },
+        {
+          "file": "demo_ods_ods_demo_procedure.parquet",
+          "before": 334101,
+          "after": 10036
+        },
+        {
+          "file": "demo_ods_ods_demo_ris_result.parquet",
+          "before": 483646,
+          "after": 6333
+        },
+        {
+          "file": "demo_ods_ods_demo_transfer.parquet",
+          "before": 341051,
+          "after": 14137
+        }
+      ],
+      "scratch_dropped": true,
+      "purpose": "神经内科数据分析报告：3 轮、11 个数据源"
+    },
+    {
+      "session": "session_20261226_171422_5c8f",
+      "shrunk": [
+        {
+          "file": "demo_dwd_dwd_demo_diagnosis.parquet",
+          "before": 966577,
+          "after": 6704
+        },
+        {
+          "file": "demo_dwd_dwd_demo_visit.parquet",
+          "before": 320690,
+          "after": 12623
+        }
+      ],
+      "scratch_dropped": true,
+      "purpose": "神经内科数据分析：4 轮、3 个数据源、多轮菜单、walkthrough"
+    }
+  ]
+}

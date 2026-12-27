@@ -1,0 +1,58 @@
+version: '1.1'
+created_at: '2026-12-26T08:00:00+00:00'
+updated_at: '2026-12-26T08:11:27.263877+00:00'
+tables:
+  ward-los:
+    source_type: data_loader
+    filename: ward-los.parquet
+    file_type: parquet
+    created_at: '2026-12-26T08:00:00+00:00'
+    file_size: 4425
+    last_synced: '2026-12-26T08:00:00+00:00'
+    row_count: 48
+    columns:
+    - name: 病区
+      dtype: object
+    - name: 年月
+      dtype: object
+    - name: 平均住院日
+      dtype: float64
+    - name: 出院人次
+      dtype: int64
+    - name: 床位使用率
+      dtype: float64
+    original_name: ward-los
+  d_output_variable:
+    source_type: data_loader
+    filename: d_output_variable.parquet
+    file_type: parquet
+    created_at: '2026-12-26T08:08:22.466571+00:00'
+    content_hash: afc78870fd36bfb32776fb8a8e327363
+    file_size: 3114
+    last_synced: '2026-12-26T08:08:22.466571+00:00'
+    row_count: 48
+    columns:
+    - name: 年月
+      dtype: string
+    - name: 病区
+      dtype: string
+    - name: 出院人次
+      dtype: integer
+  d_scatter_data:
+    source_type: data_loader
+    filename: d_scatter_data.parquet
+    file_type: parquet
+    created_at: '2026-12-26T08:11:27.258910+00:00'
+    content_hash: bfc5be9dc517f93d3797b8e06d20389c
+    file_size: 3945
+    last_synced: '2026-12-26T08:11:27.258910+00:00'
+    row_count: 48
+    columns:
+    - name: 病区
+      dtype: string
+    - name: 年月
+      dtype: string
+    - name: 平均住院日
+      dtype: number
+    - name: 出院人次
+      dtype: integer

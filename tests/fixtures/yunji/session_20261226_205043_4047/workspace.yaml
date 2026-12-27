@@ -1,0 +1,675 @@
+version: '1.1'
+created_at: '2026-12-26T12:50:43.532519+00:00'
+updated_at: '2026-12-26T12:53:59.291445+00:00'
+tables:
+  demo_ods_ods_demo_visit:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_visit.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:41.796440+00:00'
+    content_hash: 93679b3d321770353d1c4ef9d1a01ddd
+    file_size: 46265
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_visit
+    import_options:
+      source_filters:
+      - column: admit_dept
+        operator: IN
+        value:
+        - 神经内科
+        - 二部神经内科
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 0
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_visit
+    last_synced: '2026-12-26T12:51:41.796440+00:00'
+    row_count: 705
+    columns:
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID（源文件记录顺序）
+    - name: pat_id
+      dtype: string
+      description: 患者ID（PatId）
+    - name: blh
+      dtype: string
+      description: 病历号（Blh）
+    - name: medical_num
+      dtype: string
+      description: 住院号/病案号（MedicalNum）
+    - name: age_text
+      dtype: string
+      description: 年龄原文（Xsnl）
+    - name: age_years
+      dtype: string
+      description: 年龄折算岁数
+    - name: sex
+      dtype: string
+      description: 性别
+    - name: admit_time
+      dtype: datetime
+      description: 入院时间（Ryrq）
+    - name: discharge_time
+      dtype: datetime
+      description: 出院时间（OutHospTime）
+    - name: admit_dept
+      dtype: string
+      description: 入院科室（Ryksmc）
+    - name: discharge_dept
+      dtype: string
+      description: 出院科室（Cyksmc）
+    - name: main_diag_code
+      dtype: string
+      description: 主要诊断ICD编码
+    - name: main_diag_name
+      dtype: string
+      description: 主要诊断名称
+    - name: other_diag_count
+      dtype: integer
+      description: 其他诊断数
+    - name: procedure_count
+      dtype: integer
+      description: 操作数
+    - name: order_count
+      dtype: integer
+      description: 医嘱数
+    - name: ris_count
+      dtype: integer
+      description: RIS检查数
+    - name: pathology_count
+      dtype: integer
+      description: 病理数
+    - name: exam_project_count
+      dtype: integer
+      description: 检验项目数
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 住院就诊主表（每份病历一行）
+  demo_ods_ods_demo_diagnosis:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_diagnosis.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:42.485465+00:00'
+    content_hash: 9296a9d487ca8d061e0f09a807278e36
+    file_size: 1054856
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_diagnosis
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 1
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_diagnosis
+    last_synced: '2026-12-26T12:51:42.485465+00:00'
+    row_count: 66934
+    columns:
+    - name: diag_id
+      dtype: integer
+      description: 诊断ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: blh
+      dtype: string
+      description: 病历号
+    - name: flag
+      dtype: integer
+      description: 诊断标志（31主要/32其他）
+    - name: code
+      dtype: string
+      description: 诊断编码（ICD）
+    - name: name
+      dtype: string
+      description: 诊断名称
+    - name: ord
+      dtype: integer
+      description: 诊断序号
+    - name: code_type
+      dtype: integer
+      description: 编码类型
+    - name: type_name
+      dtype: string
+      description: 诊断类型（出院诊断等）
+    - name: code_name
+      dtype: string
+      description: 诊断角色（主要诊断/其他诊断）
+    - name: is_main
+      dtype: integer
+      description: 是否主要诊断
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 诊断明细
+  demo_ods_ods_demo_transfer:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_transfer.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:42.595895+00:00'
+    content_hash: 59c5c7797c25a4d6ce7460172ac6d209
+    file_size: 341051
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_transfer
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 2
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_transfer
+    last_synced: '2026-12-26T12:51:42.595895+00:00'
+    row_count: 1456
+    columns:
+    - name: transfer_id
+      dtype: integer
+      description: 转科记录ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: direction
+      dtype: string
+      description: 转入/转出
+    - name: doc_json
+      dtype: string
+      description: 转科记录原始JSON
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 转科记录
+  demo_ods_ods_demo_exam_item:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_exam_item.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:46.038535+00:00'
+    content_hash: 3fa778359fe474182c4dea3d79682c46
+    file_size: 8155325
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_exam_item
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 3
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_exam_item
+    last_synced: '2026-12-26T12:51:46.038535+00:00'
+    row_count: 566603
+    columns:
+    - name: exam_item_id
+      dtype: integer
+      description: 检验明细ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: specimen_type
+      dtype: string
+      description: 标本类型
+    - name: project_name
+      dtype: string
+      description: 检验项目组名称
+    - name: item_c_name
+      dtype: string
+      description: 检验项中文名
+    - name: item_e_name
+      dtype: string
+      description: 检验项英文缩写
+    - name: item_unit
+      dtype: string
+      description: 单位
+    - name: exam_result
+      dtype: string
+      description: 检验结果
+    - name: refer_print
+      dtype: string
+      description: 参考范围
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 检验结果明细（56.6万行）
+  demo_ods_ods_demo_exam_result:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_exam_result.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:46.626986+00:00'
+    content_hash: 367b6c3253ef109cb036fff604e870bc
+    file_size: 423902
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_exam_result
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 4
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_exam_result
+    last_synced: '2026-12-26T12:51:46.626986+00:00'
+    row_count: 35890
+    columns:
+    - name: exam_result_id
+      dtype: integer
+      description: 检验标本单ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: specimen_type
+      dtype: string
+      description: 标本类型
+    - name: project_count
+      dtype: integer
+      description: 检验项目组数
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 检验标本单
+  demo_ods_ods_demo_ris_result:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_ris_result.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:46.757552+00:00'
+    content_hash: 907261da742f9d12f609c81cbf4e2406
+    file_size: 483646
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_ris_result
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 5
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_ris_result
+    last_synced: '2026-12-26T12:51:46.757552+00:00'
+    row_count: 16442
+    columns:
+    - name: ris_id
+      dtype: integer
+      description: RIS检查ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: item_name
+      dtype: string
+      description: 检查项目
+    - name: item_result
+      dtype: string
+      description: 检查结果
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 RIS 检查结果
+  demo_ods_ods_demo_order:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_order.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:47.433799+00:00'
+    content_hash: f53fcd2b19061c051def65090f809437
+    file_size: 1675950
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_order
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 6
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_order
+    last_synced: '2026-12-26T12:51:47.433799+00:00'
+    row_count: 171470
+    columns:
+    - name: order_id
+      dtype: integer
+      description: 医嘱ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: order_time
+      dtype: string
+      description: 医嘱时间（源值多空）
+    - name: order_content
+      dtype: string
+      description: 医嘱内容
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 临时医嘱明细
+  demo_ods_ods_demo_operation:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_operation.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:47.699410+00:00'
+    content_hash: 0eb00e44ffa068abbef11d068553ed84
+    file_size: 1152253
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_operation
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 7
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_operation
+    last_synced: '2026-12-26T12:51:47.699410+00:00'
+    row_count: 1492
+    columns:
+    - name: operation_id
+      dtype: integer
+      description: 手术记录ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: operation_name
+      dtype: string
+      description: 手术名称
+    - name: operation_date
+      dtype: string
+      description: 手术日期
+    - name: doc_json
+      dtype: string
+      description: 手术记录原始JSON
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 手术记录
+  demo_ods_ods_demo_procedure:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_procedure.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:47.855154+00:00'
+    content_hash: e31399765e9713c8bf7a13ac519fd47e
+    file_size: 334101
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_procedure
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 8
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_procedure
+    last_synced: '2026-12-26T12:51:47.855154+00:00'
+    row_count: 11088
+    columns:
+    - name: procedure_id
+      dtype: integer
+      description: 操作ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: blh
+      dtype: string
+      description: 病历号
+    - name: proc_date
+      dtype: datetime
+      description: 操作日期
+    - name: code
+      dtype: string
+      description: 操作编码
+    - name: name
+      dtype: string
+      description: 操作名称
+    - name: level
+      dtype: string
+      description: 操作级别
+    - name: djdm
+      dtype: string
+      description: 等级代码
+    - name: ord
+      dtype: string
+      description: 序号
+    - name: typeord
+      dtype: string
+      description: 类型序号
+    - name: memo
+      dtype: string
+      description: 备注
+    - name: oper_type
+      dtype: string
+      description: 操作类型
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 操作/手术编码明细
+  demo_ods_ods_demo_pathology:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_pathology.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:47.936587+00:00'
+    content_hash: 9ddd6dd670c4ca63396f1ab5a8ab308b
+    file_size: 52950
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_pathology
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 9
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_pathology
+    last_synced: '2026-12-26T12:51:47.936587+00:00'
+    row_count: 781
+    columns:
+    - name: pathology_id
+      dtype: integer
+      description: 病理ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: item_name
+      dtype: string
+      description: 病理项目
+    - name: item_result
+      dtype: string
+      description: 病理结果
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 病理结果
+  demo_ods_ods_demo_clinical_doc:
+    source_type: data_loader
+    filename: demo_ods_ods_demo_clinical_doc.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:51:51.126002+00:00'
+    content_hash: af34b7c22dad2e27cfb0589acd828c65
+    file_size: 35187356
+    loader_type: MySQLDataLoader
+    loader_params:
+      user: root
+      host: 127.0.0.1
+      port: 31306
+      database: ''
+      _auth_path: password
+    source_table: demo_ods.ods_demo_clinical_doc
+    import_options:
+      data_operation:
+        operation_id: e5da6d13-7c4d-4fce-8c47-5ffd45db4771
+        plan_hash: 69b53d886f64e1edafd8a2d261350909646c8d43d16361f9a21f84a32c752568
+        step_index: 10
+        source_id: mysql:demo2023
+        table_key: demo_ods.ods_demo_clinical_doc
+    last_synced: '2026-12-26T12:51:51.126002+00:00'
+    row_count: 28223
+    columns:
+    - name: doc_id
+      dtype: integer
+      description: 病历文书ID
+    - name: visit_id
+      dtype: integer
+      description: 就诊记录ID
+    - name: pat_id
+      dtype: string
+      description: 患者ID
+    - name: doc_type
+      dtype: string
+      description: 文书类型
+    - name: doc_json
+      dtype: string
+      description: 文书原始JSON（结构化键值）
+    - name: word_count
+      dtype: integer
+      description: 文本字数
+    - name: _is_deleted
+      dtype: integer
+    description: SRM2023 病历文书（入院/出院/查房/危急值等）
+  d_diag_category:
+    source_type: data_loader
+    filename: d_diag_category.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:53:51.085822+00:00'
+    content_hash: fb6bf707c62846bc270b0626a78220e7
+    file_size: 3010
+    last_synced: '2026-12-26T12:53:51.085822+00:00'
+    row_count: 8
+    columns:
+    - name: diag_cat
+      dtype: string
+    - name: visit_count
+      dtype: integer
+    - name: share_pct
+      dtype: number
+  d_los_by_category:
+    source_type: data_loader
+    filename: d_los_by_category.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:53:53.668123+00:00'
+    content_hash: 43d88df510278bbdf66dfd99dbc209cf
+    file_size: 4742
+    last_synced: '2026-12-26T12:53:53.668123+00:00'
+    row_count: 7
+    columns:
+    - name: diag_cat
+      dtype: string
+    - name: visit_count
+      dtype: integer
+    - name: median_los
+      dtype: number
+    - name: median_orders
+      dtype: number
+    - name: median_exam
+      dtype: number
+  d_top_comorbidities:
+    source_type: data_loader
+    filename: d_top_comorbidities.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:53:55.707905+00:00'
+    content_hash: 01bacd568012286030516de06fefa353
+    file_size: 3325
+    last_synced: '2026-12-26T12:53:55.707905+00:00'
+    row_count: 15
+    columns:
+    - name: diag_name
+      dtype: string
+    - name: visit_count
+      dtype: integer
+    - name: prevalence_pct
+      dtype: number
+  d_los_by_age:
+    source_type: data_loader
+    filename: d_los_by_age.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:53:57.608859+00:00'
+    content_hash: 0af1145f36a4c443e4e5fa907f81ea04
+    file_size: 2842
+    last_synced: '2026-12-26T12:53:57.608859+00:00'
+    row_count: 5
+    columns:
+    - name: ageg
+      dtype: string
+    - name: visit_count
+      dtype: integer
+    - name: median_los
+      dtype: number
+  d_top_procedures:
+    source_type: data_loader
+    filename: d_top_procedures.parquet
+    file_type: parquet
+    created_at: '2026-12-26T12:53:59.268508+00:00'
+    content_hash: b7645f88ff274674d62536839d567bfe
+    file_size: 3384
+    last_synced: '2026-12-26T12:53:59.268508+00:00'
+    row_count: 15
+    columns:
+    - name: proc_name
+      dtype: string
+    - name: proc_count
+      dtype: integer
+    - name: share_pct
+      dtype: number

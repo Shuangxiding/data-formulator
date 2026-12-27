@@ -91,7 +91,8 @@
         "start": "vite",
         "build": "cross-env NODE_OPTIONS=--max-old-space-size=8192 ROLLUP_NATIVE=0 vite build",
         "test": "vitest run",
-        "test:watch": "vitest"
+        "test:watch": "vitest",
+        "test:yunji": "bash scripts/yunji_ci.sh"
     },
     "browserslist": {
         "production": [

@@ -38,6 +38,7 @@ vi.mock('react-redux', () => ({
 }));
 
 vi.mock('../../../../src/app/dfSlice', () => ({
+    dataFormulatorReducer: (state: any = {}) => state,
     dfActions: {
         addMessages: (payload: any) => ({ type: 'messages/add', payload }),
         setDataSourceSidebarOpen: (payload: any) => ({ type: 'sidebar/setOpen', payload }),

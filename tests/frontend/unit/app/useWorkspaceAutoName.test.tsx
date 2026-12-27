@@ -103,28 +103,55 @@ describe('useWorkspaceAutoName', () => {
         expect(isUntitledWorkspaceName('Sales Analysis')).toBe(false);
     });
 
-    it('calls the workspace name API with the selected server-managed model payload', async () => {
+    it('names the workspace from the first user question without an LLM call', async () => {
         render(<AutoNameHarness />);
-
-        await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledOnce());
-
-        const [url, options] = mocks.apiRequest.mock.calls[0];
-        expect(url).toBe('/api/agent/workspace-name');
-        expect(JSON.parse(options.body)).toEqual({
-            model: mocks.state.globalModels[0],
-            context: {
-                tables: ['订单'],
-                userQuery: '分析销售趋势',
-            },
-        });
 
         await waitFor(() => {
             expect(mocks.dispatch).toHaveBeenCalledWith({
                 type: 'setActiveWorkspace',
-                payload: { id: 'ws-1', displayName: '销售分析' },
+                payload: { id: 'ws-1', displayName: '分析销售趋势' },
             });
         });
-        expect(mocks.updateWorkspaceMeta).toHaveBeenCalledWith('ws-1', '销售分析');
+        expect(mocks.updateWorkspaceMeta).toHaveBeenCalledWith('ws-1', '分析销售趋势');
+        // Zero-cost title: the first question is truncated locally, no model call.
+        expect(mocks.apiRequest).not.toHaveBeenCalled();
+    });
+
+    it('truncates a long first question to 24 characters with an ellipsis', async () => {
+        mocks.state.draftNodes = [{
+            derive: {
+                trigger: {
+                    interaction: [{
+                        from: 'user',
+                        role: 'instruction',
+                        content: '请帮我深入分析一下各病区平均住院日与出院人次之间的相关关系并给出建议',
+                    }],
+                },
+            },
+        }];
+        try {
+            render(<AutoNameHarness />);
+            const full = '请帮我深入分析一下各病区平均住院日与出院人次之间的相关关系并给出建议';
+            const expected = `${full.slice(0, 24)}…`;
+            await waitFor(() => {
+                expect(mocks.dispatch).toHaveBeenCalledWith({
+                    type: 'setActiveWorkspace',
+                    payload: { id: 'ws-1', displayName: expected },
+                });
+            });
+        } finally {
+            mocks.state.draftNodes = [{
+                derive: {
+                    trigger: {
+                        interaction: [{
+                            from: 'user',
+                            role: 'instruction',
+                            content: '分析销售趋势',
+                        }],
+                    },
+                },
+            }];
+        }
     });
 
     it('does not auto-name a custom workspace name', async () => {
