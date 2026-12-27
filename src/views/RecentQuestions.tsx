@@ -342,14 +342,27 @@ export const RecentQuestions: React.FC = () => {
             const prev = byText.get(s);
             if (!prev || ts > prev.ts) byText.set(s, { id, text: s, ts });
         };
-        for (const u of extractUserUtterances(state)) {
+        const utterances = extractUserUtterances(state);
+        const knownTs = new Map<string, number>();
+        for (const u of utterances) {
             if (!isListedUtterance(u)) continue;
+            const s = (u.text || '').trim();
+            if (!s) continue;
+            const prev = knownTs.get(s);
+            if (prev === undefined || u.ts > prev) knownTs.set(s, u.ts);
             add(u.text, u.ts);
         }
+        // localStorage only refreshes the timestamp of a message that is
+        // already part of the session state — it never introduces lines of its
+        // own. Older builds recorded machine templates (report / explore-ideas
+        // prompts) there, which have no anchor in the thread and are not the
+        // user's words, so they must not leak into the rail.
         for (const item of liveItems) {
-            if (item.sessionId === sessionId || (!item.sessionId && !sessionId)) {
-                add(item.text, item.ts);
-            }
+            if (item.sessionId !== sessionId && (item.sessionId || sessionId)) continue;
+            const text = (item.text || '').trim();
+            const ts = knownTs.get(text);
+            if (ts === undefined || item.ts <= ts) continue;
+            add(text, item.ts);
         }
         const sorted = [...byText.values()].sort((a, b) => a.ts - b.ts);
         return sorted.slice(-MAX_RAIL_ITEMS);

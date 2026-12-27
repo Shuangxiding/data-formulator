@@ -913,7 +913,12 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
 
         // Feed the lightweight "recent questions" flyout. Best-effort and
         // side-effect free: it never touches the analyst request or redux state.
-        try { recordRecentQuestion(agentPrompt); } catch { /* best-effort */ }
+        // Template prompts (report / explore-ideas cards) are the app's words,
+        // not the user's — recording them left un-locatable junk lines in the
+        // history rail.
+        if (promptOrigin !== 'template' && promptOrigin !== 'clarify_prompt') {
+            try { recordRecentQuestion(agentPrompt); } catch { /* best-effort */ }
+        }
 
         const controller = new AbortController();
         agentAbortRef.current = controller;
@@ -1825,7 +1830,20 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
             ? textTurns.find(tt => tt.id === focusedId.textId && !tt.answered)
             : undefined;
         if (focusedTurn) {
-            dispatch(dfActions.updateTextTurn({ id: focusedTurn.id, answered: true, answer: prompt }));
+            // Machine-composed template prompts (report / explore-ideas cards)
+            // are not the user's reply: lock the turn but never copy the raw
+            // prompt into `answer`, or it renders as a user bubble and shows up
+            // as a junk line in the history rail. Real replies keep their
+            // origin so the rail can tell them apart too.
+            const isTemplatePrompt = promptOrigin === 'template';
+            dispatch(dfActions.updateTextTurn({
+                id: focusedTurn.id,
+                answered: true,
+                ...(isTemplatePrompt ? {} : {
+                    answer: prompt,
+                    ...(promptOrigin ? { answerOrigin: promptOrigin } : {}),
+                }),
+            }));
             exploreFromChat(prompt, { parentNodeId: focusedTurn.id }, displayPrompt, promptOrigin);
             return;
         }

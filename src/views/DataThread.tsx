@@ -35,6 +35,7 @@ import { loadTable } from '../app/tableThunks';
 import { AppDispatch } from '../app/store';
 import { resetYunjiSessionView, setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
 import { utteranceIdOf, REVEAL_UTTERANCE_EVENT } from '../app/yunjiDialogue';
+import { turnChainFoldDecision } from '../app/yunjiTurnChain';
 import dfLogo from '../assets/df-logo.svg';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -1616,13 +1617,21 @@ let SingleThreadGroupView: FC<{
             }
             const leadsToLoadedTable = chain.some(item =>
                 (loadedTablesByTurn.get(item.id) || []).length > 0);
-            const foldableConversation = chain.length > 2
-                && chain.every(item =>
-                    (loadedTablesByTurn.get(item.id) || []).length === 0
-                    && (reportsByParentNode.get(item.id) || []).length === 0);
-            const foldableLoadLeadUp = chain.length > 1 && leadsToLoadedTable
-                && chain.every(item => (reportsByParentNode.get(item.id) || []).length === 0);
-            const foldable = foldableConversation || foldableLoadLeadUp;
+            // Folding earlier turns behind a "N earlier turns" toggle is a
+            // classic-timeline affordance only. The Doubao-style chat view must
+            // show the whole conversation inline: the toggle carries the
+            // `process` role, so in chat mode it was swallowed into the folded
+            // "analysis done" block and a long clarify/answer chain (7 turns)
+            // read as if every middle message had been lost.
+            const fold = turnChainFoldDecision({
+                chatMode: CHAT_MODE,
+                chainLength: chain.length,
+                hasLoadedTable: leadsToLoadedTable,
+                hasReport: chain.some(item => (reportsByParentNode.get(item.id) || []).length > 0),
+                leadsToLoadedTable,
+            });
+            const foldable = fold.foldable;
+            const foldableLoadLeadUp = fold.loadLeadUp;
             const expanded = expandedTurnChains.has(chain[0].id);
             if (foldable) {
                 pushTurnChainToggle(
@@ -1638,7 +1647,7 @@ let SingleThreadGroupView: FC<{
                 pushSingleTurn(item, nodeId, highlighted, triggerType);
                 pushLoadedTables(item.id, triggerType);
             }
-            if (foldableLoadLeadUp && !expanded) {
+            if (foldable && foldableLoadLeadUp && !expanded) {
                 for (const item of chain.slice(0, -1)) pushLoadedTables(item.id, triggerType);
             }
             // Branches hanging off the chain's tail.

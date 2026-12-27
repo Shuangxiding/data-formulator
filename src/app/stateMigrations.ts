@@ -29,7 +29,7 @@ import zhCommon from '../i18n/locales/zh/common.json';
 import enCommon from '../i18n/locales/en/common.json';
 
 /** Current persisted-state schema version. Bump when adding a migration. */
-export const DF_STATE_VERSION = 5;
+export const DF_STATE_VERSION = 6;
 
 type SavedState = Record<string, any>;
 
@@ -412,6 +412,29 @@ const MIGRATIONS: Migration[] = [
                 ...(textTurnsChanged ? { textTurns } : {}),
                 __stateVersion: 5,
             };
+        },
+    },
+    {
+        // Follow-up to v5: a template prompt (report / explore-ideas card)
+        // clicked while an unanswered text turn was focused used to be copied
+        // into that turn's `answer` without an origin. Tag those now so the
+        // raw prompt stops rendering as a user bubble and stops leaking into
+        // the history rail as an un-locatable line. Real replies untouched.
+        to: 6,
+        migrate: (s) => {
+            let changed = false;
+            const textTurns = Array.isArray(s.textTurns)
+                ? s.textTurns.map((turn: any) => {
+                    if (!turn || turn.answerOrigin) return turn;
+                    const text = typeof turn.answer === 'string' ? turn.answer.trim() : '';
+                    if (!text || !TEMPLATE_PROMPTS.has(text)) return turn;
+                    changed = true;
+                    return { ...turn, answerOrigin: 'template' };
+                })
+                : s.textTurns;
+            return changed
+                ? { ...s, textTurns, __stateVersion: 6 }
+                : { ...s, __stateVersion: 6 };
         },
     },
 ];

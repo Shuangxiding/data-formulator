@@ -24,8 +24,8 @@ describe('state migrations', () => {
             draftNodes: [{ id: 'draft', anchored: true }],
         });
 
-        expect(DF_STATE_VERSION).toBe(5);
-        expect(migrated.__stateVersion).toBe(5);
+        expect(DF_STATE_VERSION).toBe(6);
+        expect(migrated.__stateVersion).toBe(6);
         expect(migrated).not.toHaveProperty('tables');
         expect(migrated.inputTables).toEqual([
             expect.objectContaining({ id: 'source', source: { kind: 'workspace', tableId: 'source_workspace' } }),
@@ -65,7 +65,7 @@ describe('state migrations', () => {
         expect(migrated.derivedTables).toEqual([derived]);
         expect(migrated.tableSemantics).toEqual([semantics]);
         expect(migrated).not.toHaveProperty('tables');
-        expect(migrated.__stateVersion).toBe(5);
+        expect(migrated.__stateVersion).toBe(6);
     });
 
     it('upgrades an already split pre-release state to v4', () => {
@@ -76,7 +76,7 @@ describe('state migrations', () => {
             tableSemantics: [],
         });
 
-        expect(migrated.__stateVersion).toBe(5);
+        expect(migrated.__stateVersion).toBe(6);
         expect(migrated.inputTables).toEqual([{ kind: 'input-table', id: 'source' }]);
         expect(migrated.loadedTableNodes).toEqual([]);
     });
@@ -129,7 +129,7 @@ describe('state migrations', () => {
         expect(migrated.derivedTables[0]).not.toHaveProperty('threadParentId');
         expect(migrated.draftNodes[0].parentNodeId).toBe('source');
         expect(migrated.generatedReports[0].parentNodeId).toBe('result');
-        expect(migrated.__stateVersion).toBe(5);
+        expect(migrated.__stateVersion).toBe(6);
     });
     it('backfills prompt origins for starter questions and UI templates (v5)', () => {
         const migrated = migrateState({
@@ -174,7 +174,7 @@ describe('state migrations', () => {
             ],
         });
 
-        expect(migrated.__stateVersion).toBe(5);
+        expect(migrated.__stateVersion).toBe(6);
         expect(migrated.textTurns[0].answerOrigin).toBe('template');
         expect(migrated.textTurns[1]).not.toHaveProperty('answerOrigin');
         expect(migrated.derivedTables[0].derive.trigger.interaction[0].origin).toBe('starter');
@@ -185,9 +185,27 @@ describe('state migrations', () => {
         expect(migrated.draftNodes[0].derive.trigger.interaction[1].origin).toBe('starter');
     });
 
-    it('leaves real user prompts alone and is idempotent at the current version (v5)', () => {
-        const input = {
+    it('tags a template prompt recorded as a turn answer by pre-v6 builds (v6)', () => {
+        const ideas = '帮我决定下一步探索什么 —— 请使用 `clarify` 动作给我 3–5 个选项，先不要替我选。\n\n每个选项应该是一个简短、可点击的方向 —— 比如深入某个细节、换个分析角度、放宽视角、引入另一张表，或者试试统计方法。为每个选项增加**非常简短**的一句话推荐理由（不超过 10 个字）。';
+        const migrated = migrateState({
             __stateVersion: 5,
+            inputTables: [],
+            loadedTableNodes: [],
+            derivedTables: [],
+            textTurns: [
+                { id: 't0', textKind: 'explain', answered: true, answer: ideas },
+                { id: 't1', textKind: 'clarify', answered: true, answer: '细化清算公式：各机构「最终清算净额」怎么算出来的' },
+            ],
+        });
+        expect(migrated.__stateVersion).toBe(6);
+        expect(migrated.textTurns[0].answerOrigin).toBe('template');
+        expect(migrated.textTurns[0].answer).toBe(ideas);
+        expect(migrated.textTurns[1]).not.toHaveProperty('answerOrigin');
+    });
+
+    it('leaves real user prompts alone and is idempotent at the current version (v6)', () => {
+        const input = {
+            __stateVersion: 6,
             inputTables: [],
             loadedTableNodes: [],
             derivedTables: [{
