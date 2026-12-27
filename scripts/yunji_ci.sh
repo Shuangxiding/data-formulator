@@ -4,6 +4,7 @@
 #   scripts/yunji_ci.sh                  # 全量（不含 SSE，不调外部模型）
 #   scripts/yunji_ci.sh --with-sse       # 额外跑 SSE 全链路（需要 DEEPSEEK_API_KEY + 样例 PDF）
 #   scripts/yunji_ci.sh --skip-build     # 复用现有 dist
+#   scripts/yunji_ci.sh --skip-seed --skip-e2e --skip-walkthrough   # 空数据目录上只跑单测+构建+服务
 #   scripts/yunji_ci.sh --data-dir /tmp/yunji-ci-data   # 用隔离数据目录（自动还原种子会话）
 #
 # 退出码：0 = 全部通过；1 = 有步骤失败。
@@ -13,12 +14,13 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-SKIP_UNIT=0; SKIP_BUILD=0; SKIP_E2E=0; SKIP_WALK=0; WITH_SSE=0
+SKIP_UNIT=0; SKIP_BUILD=0; SKIP_SEED=0; SKIP_E2E=0; SKIP_WALK=0; WITH_SSE=0
 DATA_DIR_OVERRIDE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --skip-unit) SKIP_UNIT=1 ;;
         --skip-build) SKIP_BUILD=1 ;;
+        --skip-seed) SKIP_SEED=1 ;;
         --skip-e2e) SKIP_E2E=1 ;;
         --skip-walkthrough) SKIP_WALK=1 ;;
         --with-sse) WITH_SSE=1 ;;
@@ -68,12 +70,16 @@ echo "==> [3/5] 种子会话 + 服务"
 if [ -n "$DATA_DIR_OVERRIDE" ]; then
     export YUNJI_DATA_DIR="$DATA_DIR_OVERRIDE"
 fi
-SEED_ARGS=(restore)
-[ -n "${YUNJI_DATA_DIR:-}" ] && SEED_ARGS+=(--data-dir "$YUNJI_DATA_DIR")
-if "$PY" scripts/yunji_seed_fixtures.py "${SEED_ARGS[@]}" > "$OUT_DIR/seed.log" 2>&1; then
-    record "seed" PASS "$(tail -1 "$OUT_DIR/seed.log")"
+if [ "$SKIP_SEED" = "1" ]; then
+    record "seed" SKIP "保留现有会话，不还原种子"
 else
-    record "seed" FAIL "见 $OUT_DIR/seed.log"
+    SEED_ARGS=(restore)
+    [ -n "${YUNJI_DATA_DIR:-}" ] && SEED_ARGS+=(--data-dir "$YUNJI_DATA_DIR")
+    if "$PY" scripts/yunji_seed_fixtures.py "${SEED_ARGS[@]}" > "$OUT_DIR/seed.log" 2>&1; then
+        record "seed" PASS "$(tail -1 "$OUT_DIR/seed.log")"
+    else
+        record "seed" FAIL "见 $OUT_DIR/seed.log"
+    fi
 fi
 if scripts/yunji_local_server.sh restart > "$OUT_DIR/server.log" 2>&1; then
     record "server" PASS "$(grep '服务已启动' "$OUT_DIR/server.log" | tail -1)"
