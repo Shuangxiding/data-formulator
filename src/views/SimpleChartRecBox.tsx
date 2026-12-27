@@ -34,6 +34,7 @@ import { recordRecentQuestion } from './RecentQuestions';
 import { parseDataOperation } from '../dataOperations/models';
 import { buildDictTableFromWorkspace } from '../app/tableThunks';
 import { toAnalystTableRef, workspaceTableIdOf } from '../app/tableResolution';
+import { fallbackFocusedTableId } from '../app/yunjiFocusFallback';
 
 import { alpha } from '@mui/material/styles';
 import { WritingPencil } from '../components/FunComponents';
@@ -341,14 +342,14 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
     }, [focusedId, charts, generatedReports, textTurns, tables])();
     // Doubao chat view: a freshly opened saved session has focusedId == null
     // (the thread highlights its newest round on its own), so fall back to the
-    // newest derived table. Without this the composer's send button stays
-    // disabled and exploreFromChat bails out on any table-bearing workspace.
+    // newest derived table — or, for a workspace that only holds loaded root
+    // tables so far, the newest table. Without this the composer's send button
+    // stays disabled and exploreFromChat bails out on any table-bearing
+    // workspace.
     const focusedTableId = resolvedFocusedTableId ?? (() => {
         let minimalThreadView = true;
         try { minimalThreadView = localStorage.getItem('yunji.threadClassic') !== '1'; } catch { /* keep default */ }
-        if (!minimalThreadView) return undefined;
-        const derived = tables.filter(t => t.derive);
-        return derived.length ? derived[derived.length - 1].id : undefined;
+        return fallbackFocusedTableId(tables, minimalThreadView);
     })();
 
     // Remember the last chart the user focused so a pause "Close" can restore it.
