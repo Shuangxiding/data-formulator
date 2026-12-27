@@ -23,6 +23,7 @@ import { InteractionEntry } from '../components/ComponentType';
 import { AgentIcon } from '../icons';
 import { radius, borderColor } from '../app/tokens';
 import { textVar } from '../app/layout';
+import { utteranceIdOf } from '../app/yunjiDialogue';
 
 /** Pick the icon component for a step line based on known prefixes. */
 export const getStepIconComponent = (line: string) => {
@@ -287,6 +288,9 @@ export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({
     // User prompts and user instructions — card with custom palette
     if (entry.from === 'user' && (entry.role === 'prompt' || entry.role === 'instruction')) {
         const palette = theme.palette.custom;
+        // Anchor id shared with the history rail (yunjiDialogue.utteranceIdOf):
+        // clicking a dialogue line scrolls to and flashes this element.
+        const utteranceId = utteranceIdOf(entry.content || text);
         // Doubao-style chat (yizhu-yunji-doubao-chat-ui-redesign v0.1): the
         // user's own words become a right-aligned bubble on a light brand
         // tint; selection alone carries the highlight.
@@ -295,9 +299,9 @@ export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({
             // line (no data-yunji-msg hook, so chat-surface assertions only
             // count what the user actually wrote).
             return (
-                <Box onClick={handleClick} data-yunji-process-prompt sx={{
-                    fontSize: 12.5, lineHeight: 1.55, color: 'text.secondary',
-                    minWidth: 0, ...clickSx,
+                <Box onClick={handleClick} data-yunji-process-prompt data-yunji-utterance={utteranceId} sx={{
+                    fontSize: 13, lineHeight: 1.6, color: 'text.secondary',
+                    minWidth: 0, borderRadius: '6px', ...clickSx,
                 }}>
                     <Typography component="div" sx={{ fontSize: 'inherit', color: 'inherit', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                         {renderFieldHighlights(text, theme.palette.text.secondary)}
@@ -311,11 +315,11 @@ export const InteractionEntryCard: React.FC<InteractionEntryCardProps> = memo(({
         // "merge node" in the timeline gutter (see DataThread), so the
         // instruction card itself stays free of chip-strip chrome.
         return (
-            <Box onClick={handleClick} data-yunji-msg="user" sx={{
+            <Box onClick={handleClick} data-yunji-msg="user" data-yunji-utterance={utteranceId} sx={{
                 fontSize: minimal ? 15 : textVar.xs,
-                lineHeight: minimal ? 1.6 : undefined,
+                lineHeight: minimal ? 1.65 : undefined,
                 color: theme.palette.text.primary,
-                py: minimal ? 1.1 : 0.5, px: minimal ? 1.6 : 1,
+                py: minimal ? 1.1 : 0.5, px: minimal ? 1.8 : 1,
                 // Doubao bubble: 18px radius with a smaller bottom-right tail.
                 borderRadius: minimal ? '18px 4px 18px 18px' : radius.sm,
                 backgroundColor: bubbleBg,

@@ -14,6 +14,8 @@ export interface YunjiRoundInfo {
     key: string;
     text: string;
     sessionId: string | null;
+    /** Utterance ids (`utteranceIdOf`) that belong to this round's thread. */
+    utteranceIds?: string[];
 }
 
 export interface YunjiSessionViewState {

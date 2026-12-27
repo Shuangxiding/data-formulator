@@ -34,6 +34,7 @@ import { ScrollFadeEdge, useScrollFade } from '../components/ScrollFade';
 import { loadTable } from '../app/tableThunks';
 import { AppDispatch } from '../app/store';
 import { resetYunjiSessionView, setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
+import { utteranceIdOf, REVEAL_UTTERANCE_EVENT } from '../app/yunjiDialogue';
 import dfLogo from '../assets/df-logo.svg';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -1355,20 +1356,46 @@ let SingleThreadGroupView: FC<{
                     }} />
                     <Box sx={{
                         flex: 1, minWidth: 0,
-                        fontSize: 15, lineHeight: 1.75, color: 'text.primary',
+                        // raw <Markdown> output inherits the body font; pin the
+                        // app's sans stack so prose / tables never fall back to
+                        // a UA serif face.
+                        fontFamily: theme.typography.fontFamily,
+                        fontSize: 15, lineHeight: 1.8, color: 'text.primary',
+                        letterSpacing: '0.01em',
                         fontWeight: awaitingAnswer ? 500 : 400,
                         wordBreak: 'break-word', overflowWrap: 'anywhere',
                         '& > :first-of-type': { mt: 0 },
                         '& > :last-child': { mb: 0 },
-                        '& p': { mt: 0, mb: '8px' },
-                        '& ul, & ol': { mt: 0, mb: '8px', pl: '20px' },
-                        '& li': { mb: '2px' },
+                        '& p': { mt: 0, mb: '10px' },
+                        '& ul, & ol': { mt: 0, mb: '10px', pl: '22px' },
+                        '& li': { mb: '3px' },
+                        '& li::marker': { color: theme.palette.text.disabled },
                         '& strong': { fontWeight: 600 },
-                        '& h1, & h2, & h3, & h4': { fontSize: 15.5, fontWeight: 600, mt: '10px', mb: '6px' },
-                        '& code': { fontSize: 13, px: '4px', py: '1px', borderRadius: '4px', bgcolor: alpha(theme.palette.text.primary, 0.06) },
-                        '& pre': { p: 1, borderRadius: '8px', bgcolor: alpha(theme.palette.text.primary, 0.05), overflowX: 'auto' },
-                        '& table': { fontSize: 13, borderCollapse: 'collapse' },
-                        '& th, & td': { border: `1px solid ${theme.palette.divider}`, px: '6px', py: '2px' },
+                        '& em': { fontStyle: 'italic' },
+                        '& h1, & h2, & h3, & h4': { fontSize: 16, fontWeight: 600, mt: '14px', mb: '8px', lineHeight: 1.5 },
+                        '& blockquote': {
+                            m: 0, my: '8px', pl: '12px', borderLeft: `3px solid ${theme.palette.divider}`,
+                            color: 'text.secondary',
+                        },
+                        '& a': { color: theme.palette.primary.main, textDecoration: 'none', '&:hover': { textDecoration: 'underline' } },
+                        '& code': {
+                            fontSize: 13, px: '5px', py: '1px', borderRadius: '5px',
+                            bgcolor: alpha(theme.palette.text.primary, 0.06),
+                            fontFamily: 'var(--df-font-mono)',
+                        },
+                        '& pre': { p: 1.25, borderRadius: '10px', bgcolor: alpha(theme.palette.text.primary, 0.05), overflowX: 'auto' },
+                        '& pre code': { px: 0, py: 0, bgcolor: 'transparent' },
+                        '& table': {
+                            fontSize: 13.5, lineHeight: 1.6, borderCollapse: 'collapse',
+                            width: 'auto', maxWidth: '100%', my: '8px',
+                            display: 'block', overflowX: 'auto',
+                        },
+                        '& th, & td': {
+                            border: `1px solid ${theme.palette.divider}`, px: '10px', py: '6px',
+                            textAlign: 'left', verticalAlign: 'top', whiteSpace: 'nowrap',
+                        },
+                        '& th': { fontWeight: 600, bgcolor: alpha(theme.palette.text.primary, 0.04) },
+                        '& hr': { border: 0, borderTop: `1px solid ${theme.palette.divider}`, my: '12px' },
                     }}>
                         {turn.form
                             ? <Typography sx={{ fontSize: 15, lineHeight: 1.6 }}>{formStatus}</Typography>
@@ -2208,12 +2235,28 @@ let SingleThreadGroupView: FC<{
         return out;
     })();
 
+    // Utterance anchor id of a timeline item: only user-voiced prompt entries
+    // carry one (shared hash with the history rail, see yunjiDialogue).
+    const utteranceIdOfItem = (it: any): string | null => {
+        const e = it?.interactionEntry;
+        if (e && e.from === 'user' && typeof e.content === 'string' && e.content.trim()) {
+            return utteranceIdOf(e.content);
+        }
+        return null;
+    };
+
     const renderChatItem = (item: any) => {
         if (item.processGroup) {
             const items = item.processItems as any[];
             const stepCount = items.length;
+            // Folded prompts (starter / template / clarify question) render inside
+            // this group once expanded; list their ids here so a rail click can
+            // expand the group and scroll to them.
+            const foldedUtterances = items.map(utteranceIdOfItem).filter(Boolean) as string[];
             return (
-                <Box key={`chat-row-${item.key}`} data-yunji-msg="process" sx={{ width: '100%', minWidth: 0, px: 1, py: 0.75 }}>
+                <Box key={`chat-row-${item.key}`} data-yunji-msg="process"
+                    {...(foldedUtterances.length ? { 'data-yunji-utterance-ids': foldedUtterances.join(' ') } : {})}
+                    sx={{ width: '100%', minWidth: 0, px: 1, py: 1 }}>
                     <Box
                         role="button"
                         aria-expanded={processExpanded}
@@ -2221,7 +2264,7 @@ let SingleThreadGroupView: FC<{
                         sx={{
                             display: 'inline-flex', alignItems: 'center', gap: 0.75,
                             cursor: 'pointer', userSelect: 'none',
-                            fontSize: 12.5, color: 'text.secondary',
+                            fontSize: 13, color: 'text.secondary',
                             '&:hover': { color: 'text.primary' },
                         }}
                     >
@@ -2236,9 +2279,9 @@ let SingleThreadGroupView: FC<{
                     </Box>
                     {processExpanded && (
                         <Box data-yunji-process-steps sx={{
-                            mt: 0.75, pl: 1.25, ml: 0.5,
+                            mt: 1, pl: 1.5, ml: 0.5, pb: 0.25,
                             borderLeft: `2px solid ${alpha(theme.palette.text.primary, 0.06)}`,
-                            display: 'flex', flexDirection: 'column', gap: '4px',
+                            display: 'flex', flexDirection: 'column', gap: '6px',
                             // Doubao chat: expanded process steps read as quiet
                             // one-line rows — flatten the legacy full-width table
                             // cards / instruction cards / table boxes inside the fold.
@@ -2256,7 +2299,7 @@ let SingleThreadGroupView: FC<{
                                 borderRadius: 0, padding: 0, margin: 0, minHeight: 0,
                             },
                             '& .MuiCard-root.data-thread-card > div': { padding: '0 !important' },
-                            '& .MuiTypography-root': { fontSize: '12.5px !important', lineHeight: 1.55, color: 'inherit' },
+                            '& .MuiTypography-root': { fontSize: '13px !important', lineHeight: 1.6, color: 'inherit' },
                             '& .delete-table-btn': { display: 'none' },
                             '& svg': { fontSize: '14px' },
                         }}>
@@ -2272,7 +2315,7 @@ let SingleThreadGroupView: FC<{
         return (
             <Box key={`chat-row-${item.key}`} data-yunji-chat-row={role} data-thread-item={item.key} sx={{
                 width: '100%', minWidth: 0, px: 1,
-                py: role === 'user' ? 0.75 : 1,
+                py: role === 'user' ? 1 : 1.25,
                 display: 'flex',
                 justifyContent: role === 'user' ? 'flex-end' : 'flex-start',
             }}>
@@ -3085,6 +3128,71 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         return () => window.removeEventListener('yunji:focus-history', handler);
     }, []);
 
+    // Right-rail navigation: scroll the clicked utterance into view and flash
+    // it. The rail dispatches `yunji:reveal-utterance` with the utterance id
+    // (`utteranceIdOf`, shared via yunjiDialogue); every rendered user bubble /
+    // forwarded prompt carries it as `data-yunji-utterance`. Prompts that fold
+    // into a collapsed process group are found through the group's
+    // `data-yunji-utterance-ids` — expand that group first, then locate.
+    useEffect(() => {
+        let flashTimer: number | null = null;
+        let lastFlashed: HTMLElement | null = null;
+        const clearLast = () => {
+            if (lastFlashed) lastFlashed.classList.remove('yunji-utterance-flash');
+            lastFlashed = null;
+        };
+        const flash = (el: HTMLElement) => {
+            clearLast();
+            lastFlashed = el;
+            el.classList.remove('yunji-utterance-flash');
+            void el.offsetWidth; // restart the CSS animation
+            el.classList.add('yunji-utterance-flash');
+            if (flashTimer) window.clearTimeout(flashTimer);
+            flashTimer = window.setTimeout(clearLast, 2400);
+        };
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent).detail || {};
+            const id = String(detail.id || '');
+            const text = String(detail.text || '').trim();
+            if (!id) return;
+            const locate = (attempt: number) => {
+                const root = containerRef.current;
+                if (!root) return;
+                const esc = (window.CSS && typeof window.CSS.escape === 'function')
+                    ? window.CSS.escape(id) : id;
+                let anchor = root.querySelector<HTMLElement>(`[data-yunji-utterance="${esc}"]`);
+                const groupFor = () => Array.from(root.querySelectorAll<HTMLElement>('[data-yunji-utterance-ids]'))
+                    .find(g => (g.getAttribute('data-yunji-utterance-ids') || '').split(/\s+/).includes(id)) || null;
+                if (!anchor && attempt === 0) {
+                    const group = groupFor();
+                    const toggle = group?.querySelector<HTMLElement>('[role="button"]');
+                    if (group && toggle && toggle.getAttribute('aria-expanded') === 'false') {
+                        toggle.click();
+                        window.setTimeout(() => locate(1), 160);
+                        return;
+                    }
+                }
+                if (!anchor && text) {
+                    // Classic timeline / legacy state: match the row by its text.
+                    const needle = text.replace(/\*\*/g, '').slice(0, 18);
+                    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-thread-item]'));
+                    anchor = rows.find(r => (r.textContent || '').replace(/\*\*/g, '').includes(needle)) || null;
+                }
+                if (!anchor) anchor = groupFor();
+                if (!anchor) return;
+                anchor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                flash(anchor);
+            };
+            locate(0);
+        };
+        window.addEventListener(REVEAL_UTTERANCE_EVENT, handler);
+        return () => {
+            window.removeEventListener(REVEAL_UTTERANCE_EVENT, handler);
+            if (flashTimer) window.clearTimeout(flashTimer);
+            clearLast();
+        };
+    }, []);
+
     // Keep the selected thread row centred-ish and in view: on click, and when
     // the viewport changes (chat box growing, a clarify panel opening, a pane
     // resize). Addressed by ROW, so the copy the user clicked is the one that
@@ -3600,6 +3708,48 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
         }
         return out;
     };
+    // Utterance ids owned by a round: every user-voiced prompt in its table
+    // chain (derivations + text turns anchored to any table on the chain).
+    // Lets the rail switch rounds by exact id instead of guessing by text.
+    const utteranceIdsOfEntry = (e: ThreadEntry): string[] => {
+        const ids: string[] = [];
+        const seen = new Set<string>();
+        const addText = (text: any) => {
+            if (typeof text !== 'string' || !text.trim()) return;
+            const id = utteranceIdOf(text);
+            if (!seen.has(id)) { seen.add(id); ids.push(id); }
+        };
+        const addTurn = (turn: any) => {
+            if (!turn) return;
+            if (typeof turn.prompt === 'string' && turn.prompt.trim() && turn.textKind !== 'clarify') {
+                addText(turn.prompt);
+            }
+            if (turn.answered && typeof turn.answer === 'string') addText(turn.answer);
+        };
+        if (e.isRootless) {
+            for (const turn of rootlessTurns) addTurn(turn);
+            return ids;
+        }
+        const chainIds = new Set<string>();
+        if (e.originTableId) chainIds.add(e.originTableId);
+        if (e.leafTable) {
+            for (const tp of getCachedTriggers(e.leafTable)) {
+                chainIds.add(tp.tableId);
+                chainIds.add(tp.resultTableId);
+                for (const m of tp.interaction || []) {
+                    if (m?.from === 'user' && (m?.role === 'prompt' || m?.role === 'instruction')) addText(m.content);
+                }
+            }
+            for (const m of e.leafTable.derive?.trigger?.interaction || []) {
+                if (m?.from === 'user' && (m?.role === 'prompt' || m?.role === 'instruction')) addText(m.content);
+            }
+            chainIds.add(e.leafTable.id);
+        }
+        for (const turn of textTurnsForHome) {
+            if (turn && chainIds.has(String(turn.parentNodeId))) addTurn(turn);
+        }
+        return ids;
+    };
     resolveTurnRef.current = (text: string) => {
         const needle = text.slice(0, 18);
         for (let i = focusableIndices.length - 1; i >= 0; i--) {
@@ -3630,6 +3780,7 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                     key: entry.key,
                     text: texts[texts.length - 1] || entry.threadLabel || entry.key,
                     sessionId: activeWsId ?? null,
+                    utteranceIds: utteranceIdsOfEntry(entry),
                 };
             }),
             focusedRoundIndex: focusPos,
@@ -3725,15 +3876,14 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                 display: 'flex',
                 flexDirection: 'row',
                 flexWrap: 'nowrap',
-                justifyContent: 'flex-start',
-                // Centered mode centers the BLOCK, not the columns inside it, and
-                // floors it at the composer's width so a single thread lines up
-                // with the chat box below instead of drifting to the middle.
+                justifyContent: centered && !useDenseColumns ? 'center' : 'flex-start',
+                // Centered mode centres the BLOCK of columns inside the full
+                // width scroll area so it lines up with the composer below
+                // (also centred at `conversationWidth`). `fit-content` cannot be
+                // used here: the columns' max-content width is unbounded (long
+                // prose), so it resolves to 100% and pins everything to the left.
                 ...(centered && !useDenseColumns ? {
-                    width: 'fit-content',
-                    minWidth: `min(100%, ${conversationWidth}px)`,
-                    maxWidth: '100%',
-                    mx: 'auto',
+                    width: '100%',
                 } : {}),
                 gap: `${columnGap}px`,
                 py: useDenseColumns ? 0.5 : 1,
@@ -3830,6 +3980,9 @@ export const DataThread: FC<{sx?: SxProps, centered?: boolean, denseColumns?: bo
                 position: 'relative',
                 display: 'flex',
                 flexDirection: 'column',
+                // Pin the theme sans stack at the thread root: raw markdown
+                // output and plain spans inside cards inherit from here.
+                fontFamily: theme.typography.fontFamily,
                 ...(isDragOver && {
                     outline: '2px dashed',
                     outlineColor: 'primary.main',

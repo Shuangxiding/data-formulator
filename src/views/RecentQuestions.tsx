@@ -37,6 +37,7 @@ import { getUrls } from '../app/utils';
 import { loadWorkspace, WorkspaceLoadSupersededError } from '../app/workspaceService';
 import { dfActions } from '../app/dfSlice';
 import { setYunjiSessionView, useYunjiSessionView } from '../app/yunjiSessionView';
+import { extractUserUtterances, isListedUtterance, revealUtterance, utteranceIdOf } from '../app/yunjiDialogue';
 
 const STORAGE_KEY = 'yunji.recentQuestions';
 const REMOVED_KEY = 'yunji.removedRecentQuestions';
@@ -288,11 +289,9 @@ interface DialogueLine {
     ts: number;
 }
 
-/** Stable id for a line of human dialogue. */
+/** Stable id for a line of human dialogue — shared with the thread anchors. */
 function lineId(text: string): string {
-    let h = 5381;
-    for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
-    return `dl-${(h >>> 0).toString(36)}`;
+    return utteranceIdOf(text);
 }
 
 /**
@@ -310,13 +309,11 @@ export const RecentQuestions: React.FC = () => {
     const sessionId = state.activeWorkspace?.id ?? null;
     const [liveItems, setLiveItems] = useState<RecentQuestion[]>(() => readItems());
     const [open, setOpen] = useState(false);
-    // The thread pane reports which round it is showing so the dash column can
-    // highlight the matching line instead of always the newest one.
-    const [focusedText, setFocusedText] = useState<string | null>(null);
     const focusedTurnKey = useYunjiSessionView(s => s.focusedTurnKey);
     const focusExpanded = useYunjiSessionView(s => s.focusExpanded);
     // Published by the thread pane; maps each focused round to its ThreadEntry
-    // key so a click on any line can drive the main pane directly.
+    // key and the utterance ids it owns, so a click on any line can drive the
+    // main pane directly (switch round, then scroll to the exact utterance).
     const rounds = useYunjiSessionView(s => s.rounds);
 
     // Keep fresh timestamps in sync when another component records a question.
@@ -330,16 +327,12 @@ export const RecentQuestions: React.FC = () => {
         };
     }, []);
 
-    useEffect(() => {
-        const sync = (e: Event) => setFocusedText(
-            String((e as CustomEvent).detail?.text || '').trim() || null);
-        window.addEventListener('yunji:turn-focused', sync);
-        return () => window.removeEventListener('yunji:turn-focused', sync);
-    }, []);
-
     // Full human-dialogue history of the CURRENT session, oldest first.
-    // Live redux state is authoritative; localStorage records only refine the
-    // timestamps of messages submitted during this browser session.
+    // Same source as the thread pane renders (yunjiDialogue): the prompt that
+    // triggered each derivation, a text turn's opening prompt, and the answer
+    // the user gave to a turn. Machine-composed prompts (report / ideas
+    // templates, a clarify turn's own question) are excluded — they render
+    // folded in the process block, not as the user's words.
     const lines = useMemo<DialogueLine[]>(() => {
         const byText = new Map<string, DialogueLine>();
         const add = (text: string, ts: number) => {
@@ -349,7 +342,10 @@ export const RecentQuestions: React.FC = () => {
             const prev = byText.get(s);
             if (!prev || ts > prev.ts) byText.set(s, { id, text: s, ts });
         };
-        for (const q of extractQuestions(state, sessionId ?? '')) add(q.text, q.ts);
+        for (const u of extractUserUtterances(state)) {
+            if (!isListedUtterance(u)) continue;
+            add(u.text, u.ts);
+        }
         for (const item of liveItems) {
             if (item.sessionId === sessionId || (!item.sessionId && !sessionId)) {
                 add(item.text, item.ts);
@@ -359,46 +355,62 @@ export const RecentQuestions: React.FC = () => {
         return sorted.slice(-MAX_RAIL_ITEMS);
     }, [state, sessionId, liveItems]);
 
-    const currentText = useMemo(() => {
-        // Only honour a focused round when focus mode is actually active.
-        if (!focusedTurnKey || focusExpanded || !focusedText) return null;
-        const match = lines.find(l => l.text === focusedText
-            || focusedText.includes(l.text.slice(0, 18))
-            || l.text.includes(focusedText.slice(0, 18)));
-        return match?.text ?? null;
-    }, [focusedTurnKey, focusExpanded, focusedText, lines]);
-
+    // The dash that reads bold: the last utterance of the round on screen
+    // (a focused round when one is picked, otherwise the newest line).
     const currentId = useMemo(() => {
-        if (currentText) return lineId(currentText);
+        if (focusedTurnKey && rounds.length) {
+            const round = rounds.find(r => r.key === focusedTurnKey);
+            const ids = round?.utteranceIds || [];
+            for (let i = lines.length - 1; i >= 0; i--) {
+                if (ids.includes(lines[i].id)) return lines[i].id;
+            }
+            // A round without an utterance map (legacy / unusual entry): its
+            // representative prompt text still names the line.
+            if (round?.text) {
+                const match = lines.find(l => l.text === round.text
+                    || l.text.includes(round.text.slice(0, 18)) || round.text.includes(l.text.slice(0, 18)));
+                if (match) return match.id;
+            }
+        }
         return lines.length ? lines[lines.length - 1].id : null;
-    }, [currentText, lines]);
+    }, [focusedTurnKey, rounds, lines]);
 
     const focusLine = useCallback((line: DialogueLine) => {
-        // Prefer an exact round key from the shared view state: the thread
-        // pane resolved which ThreadEntry owns each round, so no text guessing.
-        if (rounds.length) {
-            const needle = line.text.slice(0, 18);
-            const matched = rounds.find(r => r.text === line.text
-                || line.text.includes(r.text.slice(0, 18)) || r.text.includes(needle));
+        const revealSoon = () => window.setTimeout(() => revealUtterance(line.id, line.text), 220);
+
+        if (rounds.length > 1) {
+            // Multi-round session: switch the thread pane to the round that owns
+            // this utterance first (matched by id, then by representative text,
+            // then proportionally), then locate the line inside that round.
+            let matched = rounds.find(r => (r.utteranceIds || []).includes(line.id));
+            if (!matched) {
+                const needle = line.text.slice(0, 18);
+                matched = rounds.find(r => r.text === line.text
+                    || line.text.includes(r.text.slice(0, 18)) || r.text.includes(needle));
+            }
             let key: string | null = matched?.key ?? null;
             if (!key) {
-                // Both lists are chronological; distribute unmatched messages
-                // (clarify turns, report prompts, chat) across the rounds.
                 const idx = Math.max(0, lines.findIndex(l => l.id === line.id));
                 const pos = Math.min(rounds.length - 1,
                     Math.floor(idx * rounds.length / Math.max(1, lines.length)));
                 key = rounds[pos]?.key ?? null;
             }
-            if (key) {
+            if (key && (key !== focusedTurnKey || focusExpanded)) {
                 setYunjiSessionView({ focusedTurnKey: key, focusExpanded: false });
+                revealSoon();
                 return;
             }
+        } else if (focusExpanded) {
+            // "Show all rounds" is open in a single-thread session: collapse to
+            // the focused view, then locate the utterance there.
+            setYunjiSessionView({ focusExpanded: false });
+            revealSoon();
+            return;
         }
-        // Classic view / no published rounds: fall back to text-based focus.
-        window.dispatchEvent(new CustomEvent('yunji:focus-history', {
-            detail: { text: line.text, ts: line.ts, sessionId },
-        }));
-    }, [sessionId, rounds, lines]);
+        // Already looking at the right round: scroll to the utterance and
+        // flash-highlight it in place.
+        revealUtterance(line.id, line.text);
+    }, [focusedTurnKey, focusExpanded, rounds, lines]);
 
     const borderColor = theme.palette.divider;
     const surface = theme.palette.background.paper;
@@ -493,7 +505,7 @@ export const RecentQuestions: React.FC = () => {
                                     fontSize: textVar.lg, flex: 1, minWidth: 0, textAlign: 'right',
                                     fontWeight: isCurrent ? 500 : 400,
                                     color: isCurrent ? 'text.primary' : 'text.secondary',
-                                }}>{line.text}</Typography>
+                                }}>{line.text.replace(/\*\*/g, '')}</Typography>
                                 <Box sx={dash(isCurrent)} />
                             </Box>
                         );
