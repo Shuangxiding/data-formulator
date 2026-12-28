@@ -1940,6 +1940,20 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
         exploreFromChat(displayPrompt, pendingClarification);
     }, [exploreFromChat, pendingClarification]);
 
+    // Cloud-side bridge answer (DSH Agent via MCP / 宿主桥): `yunji:clarify-answer` carries
+    // structured ClarificationResponse[] — reuse the exact same resume path as a user submit.
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const responses = (e as CustomEvent).detail?.responses as ClarificationResponse[] | undefined;
+            if (!Array.isArray(responses) || !responses.length || !pendingClarification) return;
+            if (clarifySubmittedRef.current === pendingClarification.draftId) return;
+            clarifySubmittedRef.current = pendingClarification.draftId;
+            resumeFromClarification(responses);
+        };
+        window.addEventListener('yunji:clarify-answer', handler);
+        return () => window.removeEventListener('yunji:clarify-answer', handler);
+    }, [pendingClarification, resumeFromClarification]);
+
     // Reset accumulated clarification answers whenever the active
     // clarification draft changes (a new clarify/explain pause appeared,
     // the previous one was resumed, or the user dismissed it).
@@ -2098,8 +2112,8 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
     // Answer a focused clarify turn. Resumes the run iff the turn carries the
     // backend's opaque resume token (§12); otherwise a fresh turn. The turn stays
     // in the thread as the record and the run starts (overlay hides).
-    const submitTextTurnAnswer = useCallback((responses: ClarificationResponse[]) => {
-        const turn = focusedTextTurn;
+    const submitTextTurnAnswer = useCallback((responses: ClarificationResponse[], turnOverride?: typeof focusedTextTurn) => {
+        const turn = turnOverride ?? focusedTextTurn;
         if (!turn) return;
         const displayPrompt = formatClarificationResponses(responses);
         // Lock this clarify: it's answered once, then read-only. A later response
@@ -2126,6 +2140,28 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
         };
         exploreFromChat(displayPrompt, ctx);
     }, [exploreFromChat, focusedTextTurn, dispatch]);
+
+    // Cloud-side bridge answer for TEXT-TURN clarify (DSH Agent via MCP / 宿主桥):
+    // detail.responses 是 ClarificationResponse[]，可选 detail.turnId 指定回答哪条未答的 clarify 轮次；
+    // 不指定时取当前聚焦的、否则取最后一条未答的 clarify 轮次，走 submitTextTurnAnswer 与用户点击/输入同一条路。
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent).detail as { responses?: ClarificationResponse[]; turnId?: string } | undefined;
+            const responses = detail?.responses;
+            if (!Array.isArray(responses) || !responses.length) return;
+            const unanswered = textTurns.filter(tt => tt.textKind === 'clarify' && !tt.answered);
+            if (!unanswered.length) return;
+            const target = (detail?.turnId && unanswered.find(tt => tt.id === detail.turnId))
+                || (focusedTextTurn ? unanswered.find(tt => tt.id === focusedTextTurn.id) : undefined)
+                || unanswered[unanswered.length - 1];
+            if (!target) return;
+            if (textTurnSubmittedRef.current === target.id) return;
+            textTurnSubmittedRef.current = target.id;
+            submitTextTurnAnswer(responses, target);
+        };
+        window.addEventListener('yunji:clarify-answer', handler);
+        return () => window.removeEventListener('yunji:clarify-answer', handler);
+    }, [textTurns, focusedTextTurn, submitTextTurnAnswer]);
 
     // Record a clicked option / typed answer inside a FOCUSED clarify turn's
     // panel (design-docs/41). Mirrors handleSelectAnswer but works off the

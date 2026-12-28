@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     applyYunjiDeepLink,
+    composeClarifyAnswerText,
+    describeClarifyReply,
+    describePendingClarifications,
     handleYunjiBridgeMessage,
     type YunjiBridgeContext,
 } from '../../../../src/app/yunjiBridge';
@@ -173,5 +176,119 @@ describe('yunjiBridge deep link', () => {
         window.history.replaceState({}, '', '/?session=broken');
         const ctx = makeCtx({ loadWorkspace: vi.fn(async () => { throw new Error('boom'); }) as any });
         expect(await applyYunjiDeepLink(ctx)).toBeNull();
+    });
+});
+describe('yunjiBridge clarification handoff', () => {
+    const clarifyState: any = {
+        draftNodes: [{
+            id: 'd1', kind: 'draft', actionId: 'a1',
+            derive: {
+                status: 'clarifying',
+                pendingClarification: { trajectory: [], completedStepCount: 0, lastCreatedTableId: null },
+                trigger: {
+                    interaction: [
+                        { from: 'user', to: 'data-agent', role: 'prompt', content: '画门诊趋势' },
+                        {
+                            from: 'data-agent', to: 'user', role: 'clarify', content: '想按哪个时间范围看？',
+                            clarificationQuestions: [{
+                                text: '看哪几个月？', responseType: 'single_choice',
+                                options: [{ label: '近3个月', value: '3m' }, { label: '全年' }],
+                            }],
+                        },
+                    ],
+                },
+            },
+        }],
+    };
+
+    it('describePendingClarifications extracts pending questions/options; answered drafts are ignored', () => {
+        const items = describePendingClarifications(clarifyState);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ draftId: 'd1', actionId: 'a1', kind: 'clarify', content: '想按哪个时间范围看？' });
+        expect(items[0].questions[0]).toMatchObject({ text: '看哪几个月？', responseType: 'single_choice' });
+        expect(items[0].questions[0].options).toEqual([{ label: '近3个月', value: '3m' }, { label: '全年' }]);
+        expect(describePendingClarifications({ draftNodes: [] })).toEqual([]);
+    });
+
+    it('describeClarifyReply returns the latest user reply after the clarify', () => {
+        expect(describeClarifyReply(clarifyState, 'd1')).toBe('画门诊趋势');
+        const answered: any = JSON.parse(JSON.stringify(clarifyState));
+        answered.draftNodes[0].derive.trigger.interaction.push({ from: 'user', to: 'data-agent', role: 'prompt', content: '近3个月' });
+        expect(describeClarifyReply(answered, 'd1')).toBe('近3个月');
+    });
+
+    it('df:answer-clarification dispatches yunji:clarify-answer with the responses', async () => {
+        const ctx = makeCtx({}, clarifyState);
+        const heard: any[] = [];
+        const handler = (e: Event) => heard.push((e as CustomEvent).detail);
+        window.addEventListener('yunji:clarify-answer', handler);
+        const reply = await handleYunjiBridgeMessage(
+            {
+                __yunji: 'dsh', type: 'df:answer-clarification', requestId: 'r9',
+                responses: [{ question_index: 0, answer: '近3个月', value: '3m', source: 'option' }],
+            }, ctx);
+        window.removeEventListener('yunji:clarify-answer', handler);
+        expect(reply).toMatchObject({ type: 'df:clarify-answered', accepted: true, draftId: 'd1', requestId: 'r9' });
+        expect(heard).toHaveLength(1);
+        expect(heard[0].responses[0]).toMatchObject({ question_index: 0, answer: '近3个月', value: '3m', source: 'option' });
+    });
+
+    it('text-turn clarify: describes pending options and routes answers with turnId', async () => {
+        const turnState: any = {
+            textTurns: [{
+                id: 'textTurn_exploreDataFromNL_1', textKind: 'clarify', answered: false,
+                prompt: '帮我画个图，但还没想好画哪个指标',
+                content: '1. 你想画哪个指标？\n2. 画成什么形式？',
+                actionId: 'exploreDataFromNL_1',
+                options: [
+                    { text: '你想画哪个指标？', responseType: 'single_choice', options: [{ label: '门诊人次' }, { label: '收入' }] },
+                    { text: '画成什么形式？', responseType: 'single_choice', options: [{ label: '柱状图' }, { label: '折线图' }] },
+                ],
+            }],
+            draftNodes: [],
+        };
+        const items = describePendingClarifications(turnState);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ turnId: 'textTurn_exploreDataFromNL_1', actionId: 'exploreDataFromNL_1', kind: 'clarify' });
+        expect(items[0].draftId).toBeUndefined();
+        expect(items[0].questions.map((q) => q.text)).toEqual(['你想画哪个指标？', '画成什么形式？']);
+        expect(items[0].questions[0].options).toEqual([{ label: '门诊人次' }, { label: '收入' }]);
+        // 已回答的轮次不再算待答
+        const answeredState: any = JSON.parse(JSON.stringify(turnState));
+        answeredState.textTurns[0].answered = true;
+        answeredState.textTurns[0].answer = '1. 门诊人次';
+        expect(describePendingClarifications(answeredState)).toEqual([]);
+        // 结构化回答 → 回答事件带 turnId + responses
+        const ctx = makeCtx({}, turnState);
+        const heard: any[] = [];
+        const handler = (e: Event) => heard.push((e as CustomEvent).detail);
+        window.addEventListener('yunji:clarify-answer', handler);
+        const reply = await handleYunjiBridgeMessage(
+            {
+                __yunji: 'dsh', type: 'df:answer-clarification', requestId: 'r12', turnId: 'textTurn_exploreDataFromNL_1',
+                responses: [
+                    { question_index: 0, answer: '门诊人次', source: 'option' },
+                    { question_index: 1, answer: '折线图', source: 'option' },
+                ],
+            }, ctx);
+        window.removeEventListener('yunji:clarify-answer', handler);
+        expect(reply).toMatchObject({ type: 'df:clarify-answered', accepted: true, turnId: 'textTurn_exploreDataFromNL_1', requestId: 'r12' });
+        expect(reply.draftId).toBeUndefined();
+        expect(heard).toHaveLength(1);
+        expect(heard[0].turnId).toBe('textTurn_exploreDataFromNL_1');
+        expect(heard[0].responses).toHaveLength(2);
+        expect(heard[0].responses[1]).toMatchObject({ question_index: 1, answer: '折线图', source: 'option' });
+        // composeClarifyAnswerText 拼文本
+        expect(composeClarifyAnswerText(heard[0].responses)).toBe('1. 门诊人次\n2. 折线图');
+    });
+
+    it('df:answer-clarification errors when nothing is pending or responses are empty', async () => {
+        const ctx = makeCtx({}, { draftNodes: [] });
+        const reply = await handleYunjiBridgeMessage(
+            { __yunji: 'dsh', type: 'df:answer-clarification', requestId: 'r10', responses: [{ question_index: 0, answer: 'x' }] }, ctx);
+        expect(reply).toMatchObject({ type: 'df:error', requestId: 'r10' });
+        const reply2 = await handleYunjiBridgeMessage(
+            { __yunji: 'dsh', type: 'df:answer-clarification', requestId: 'r11', responses: [] }, ctx);
+        expect(reply2).toMatchObject({ type: 'df:error', requestId: 'r11' });
     });
 });
