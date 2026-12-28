@@ -97,6 +97,7 @@ import { getUrls } from './utils';
 import { apiRequest } from './apiClient';
 import { listWorkspaces, loadWorkspace, deleteWorkspace, saveWorkspaceState, onWorkspaceListChanged, WorkspaceLoadSupersededError } from './workspaceService';
 import { getSerializableState } from './useAutoSave';
+import { installYunjiBridge } from './yunjiBridge';
 import store, { persistor } from './store';
 import { UnifiedDataUploadDialog } from '../views/UnifiedDataUploadDialog';
 import ChatIcon from '@mui/icons-material/Chat';
@@ -1060,6 +1061,9 @@ const AppShell: FC = () => {
         searchParams.delete('auth_error');
         setSearchParams(searchParams, { replace: true });
     }, []);
+
+    // 云曦 Manus（DSH）集成桥：postMessage 指令 + ?session= 深链
+    useEffect(() => installYunjiBridge(), []);
 
     // Auto-persist session state to the active workspace (debounced)
     useAutoSave();

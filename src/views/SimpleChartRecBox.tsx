@@ -1883,6 +1883,29 @@ export const SimpleChartRecBox: FC<{ onInputFocus?: () => void }> = function ({ 
         return () => window.removeEventListener('df-replay-workflow', handler);
     }, [exploreFromChat, isChatFormulating, focusedTableId, dispatch, t]);
 
+    // 云曦 Manus（DSH）集成桥：postMessage 指令 `df:ask` 经 yunjiBridge 落到这个事件，
+    // 把问题直接送进云集自己的分析管线（与用户在输入框里发送等价）。
+    // detail.accepted 由本处理器同步回填，桥据此给 Host 回 df:ask-accepted / df:error。
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent).detail as
+                { prompt?: string; accepted?: boolean; reason?: string } | undefined;
+            if (!detail || typeof detail.prompt !== 'string') return;
+            const prompt = detail.prompt.trim();
+            if (!prompt) { detail.reason = '问题为空'; return; }
+            if (workspaceReadOnly) { detail.reason = '当前会话是只读的'; return; }
+            if (isChatFormulating) { detail.reason = '云集正在分析上一条问题，请稍候'; return; }
+            if (!focusedTableId && tables.length > 0) {
+                detail.reason = '云集还没有选中可用的数据表';
+                return;
+            }
+            detail.accepted = true;
+            exploreFromChat(prompt);
+        };
+        window.addEventListener('yunji:ask', handler);
+        return () => window.removeEventListener('yunji:ask', handler);
+    }, [exploreFromChat, isChatFormulating, focusedTableId, tables.length, workspaceReadOnly]);
+
     // Re-open an explanation the user clicked in the data thread
     // (ResolvedConversationCard fires `df-view-explanation`) in the read-only
     // ExplanationPanel popup above the chat box.
