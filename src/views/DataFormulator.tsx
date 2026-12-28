@@ -596,6 +596,14 @@ export const DataFormulatorFC = ({ }) => {
         setPhonePane(canvasTarget ? 'canvas' : 'thread');
     }, [isPhone, canvasTarget]);
 
+    // 云曦 Manus 桥（df:ask）在窄屏/右侧栏里先派发 `yunji:show-thread`：切回线程页签，
+    // 让用户看到提问与思考过程，而不是停在数据画布上。
+    useEffect(() => {
+        const handler = () => { if (isPhone) setPhonePane('thread'); };
+        window.addEventListener('yunji:show-thread', handler);
+        return () => window.removeEventListener('yunji:show-thread', handler);
+    }, [isPhone]);
+
     // Closing collapses the pane first and drops the focus only once it has
     // gone; clearing focus up front would swap the chart for the empty-canvas
     // gallery and slide *that* away.
@@ -710,7 +718,12 @@ export const DataFormulatorFC = ({ }) => {
                     flex: 1, minHeight: 0, overflow: 'hidden',
                     p: phonePane === 'thread' ? 0.5 : 0,
                 }}>
-                    {phonePane === 'canvas' && canvasTarget ? canvasPanel : threadPanel}
+                    {/* 线程面板在窄屏/右侧栏切到画布时只隐藏、不卸载：
+                        保住聊天输入状态，也让集成桥的 `yunji:ask` 监听常驻。 */}
+                    <Box sx={{ display: phonePane === 'canvas' && canvasTarget ? 'none' : 'flex', flexDirection: 'column', height: '100%' }}>
+                        {threadPanel}
+                    </Box>
+                    {phonePane === 'canvas' && canvasTarget ? canvasPanel : null}
                 </Box>
             </Box>
         </Box>

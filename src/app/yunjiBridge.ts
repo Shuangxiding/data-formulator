@@ -79,6 +79,8 @@ export function defaultYunjiBridgeContext(): YunjiBridgeContext {
         fetchStats: (table) => fetchColumnStats(table as any),
         ask: (question) => {
             if (typeof window === 'undefined') return { accepted: false, reason: 'no window' };
+            // 窄屏/右侧栏布局下先切回「线程」页签：用户能看到提问与思考过程（并确保 DataFormulator 做了响应）
+            try { window.dispatchEvent(new CustomEvent('yunji:show-thread')); } catch { /* ignore */ }
             const detail: { prompt: string; accepted: boolean; reason?: string } = {
                 prompt: question,
                 accepted: false,
